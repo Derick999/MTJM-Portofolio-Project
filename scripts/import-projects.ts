@@ -343,7 +343,8 @@ const values = importable
     return `${comment}  ${tuple(p)}${i < importable.length - 1 ? "," : ""}`;
   })
   .join("\n");
-const mapping = SERVICES.map((s) => `    (${sql(s.slug)}, ${sql(GROUP_MAP[s.group].label)})`).join(",\n");
+// Dipakai di dalam blok KOMENTAR di SQL: setiap baris WAJIB diawali "--", kalau tidak daftar nilai ini jadi SQL nyata dan memicu syntax error.
+const mapping = SERVICES.map((s) => `--      (${sql(s.slug)}, ${sql(GROUP_MAP[s.group].label)})`).join(",\n");
 
 mkdirSync("supabase/seed", { recursive: true });
 writeFileSync(
