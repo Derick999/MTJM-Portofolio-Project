@@ -18,14 +18,14 @@ const CameraRig = ({ t, aspect }: { t: number; aspect: number }) => {
   return null;
 };
 
-const Overlays = ({ f3, u }: { f3: number; u: number }) => {
+const Overlays = ({ f3, u, showList, statsStartSec }: { f3: number; u: number; showList: boolean; statsStartSec?: number }) => {
   const S = CONFIG.scene3;
   const items = CONFIG.workTypes;
   const listStart = sec(S.listStart);
   const lastIdx = items.length - 1;
   const listOutStart = listStart + sec(lastIdx * S.perItem + S.lastHold);
   const listOutEnd = listOutStart + sec(S.listFadeOut);
-  const statsStart = listOutEnd + sec(S.pauseBeforeStats);
+  const statsStart = statsStartSec !== undefined ? sec(statsStartSec) : listOutEnd + sec(S.pauseBeforeStats);
 
   const itemIn = (i: number) => clamp01((f3 - (listStart + sec(i * S.perItem))) / 18);
   const listOut = 1 - clamp01((f3 - listOutStart) / sec(S.listFadeOut));
@@ -36,10 +36,11 @@ const Overlays = ({ f3, u }: { f3: number; u: number }) => {
       <AbsoluteFill
         style={{
           background: "linear-gradient(to bottom, rgba(2,3,16,0) 50%, rgba(2,3,16,0.9) 100%)",
-          opacity: clamp01((f3 - sec(S.listStart - 1.2)) / 30),
+          opacity: clamp01((f3 - (showList ? sec(S.listStart - 1.2) : statsStart - sec(1.2))) / 30),
         }}
       />
       {/* "Power plants · Boilers · Water treatment · Piping · and more" */}
+      {showList && (
       <div
         style={{
           position: "absolute",
@@ -69,6 +70,7 @@ const Overlays = ({ f3, u }: { f3: number; u: number }) => {
           </span>
         ))}
       </div>
+      )}
       {/* counter: Projects, Clients, Locations */}
       <div
         style={{
@@ -105,7 +107,19 @@ const Overlays = ({ f3, u }: { f3: number; u: number }) => {
   );
 };
 
-export const Scene23Globe = ({ from }: { from: number }) => {
+export const Scene23Globe = ({
+  from,
+  fadeInSeconds = CONFIG.globe.earthFadeInSeconds,
+  showServiceList = true,
+  statsStartSec,
+}: {
+  from: number;
+  fadeInSeconds?: number;
+  /** false = teks layanan bergantian ("Power plants · Boilers ...") tidak ditampilkan */
+  showServiceList?: boolean;
+  /** detik sejak awal adegan 3 saat counter mulai muncul (default: setelah teks layanan selesai) */
+  statsStartSec?: number;
+}) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const u = Math.min(width, height) / 1080;
@@ -120,7 +134,7 @@ export const Scene23Globe = ({ from }: { from: number }) => {
   const [of0, of1] = CONFIG.globe.journey.outlineFade;
   const outlineFade = Easing.inOut(Easing.sin)(clamp01((t - of0) / (of1 - of0)));
 
-  const fadeIn = Easing.inOut(Easing.sin)(clamp01((t - EARTH_FADE_IN_AT_SEC) / CONFIG.globe.earthFadeInSeconds));
+  const fadeIn = Easing.inOut(Easing.sin)(clamp01((t - EARTH_FADE_IN_AT_SEC) / fadeInSeconds));
 
   return (
     <AbsoluteFill style={{ background: COLORS.black }}>
@@ -140,7 +154,7 @@ export const Scene23Globe = ({ from }: { from: number }) => {
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(0,0,8,0.5) 100%)", pointerEvents: "none" }} />
       <AbsoluteFill style={{ background: COLORS.black, opacity: 1 - fadeIn }} />
       <HubLabel f3={f3} t={t} aspect={aspect} width={width} height={height} u={u} />
-      <Overlays f3={f3} u={u} />
+      <Overlays f3={f3} u={u} showList={showServiceList} statsStartSec={statsStartSec} />
     </AbsoluteFill>
   );
 };

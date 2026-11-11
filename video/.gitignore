@@ -2,3 +2,9 @@ node_modules
 out
 
 /public/photos-build
+
+# Tangkapan layar web utama: dibuat ulang dengan `npm run capture:main` (total >30 MB)
+/assets/main-site/*.png
+/public/main-site-build
+!/assets/main-site/nav-*.png
+!/assets/main-site/header-*.png

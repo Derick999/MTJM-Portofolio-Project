@@ -1,0 +1,92 @@
+{
+  "capturedAt": "2026-11-10T15:50:10.519Z",
+  "site": "https://pt-mtjm.co.id",
+  "pages": [
+    {
+      "id": "home",
+      "url": "https://pt-mtjm.co.id/",
+      "file": "home.png",
+      "lang": "en-US",
+      "cssWidth": 1440,
+      "cssHeight": 4768,
+      "pxWidth": 2880,
+      "pxHeight": 9536,
+      "bytes": 10362317,
+      "brokenImages": [],
+      "hidden": 0,
+      "notes": []
+    },
+    {
+      "id": "services",
+      "url": "https://pt-mtjm.co.id/services/",
+      "file": "services.png",
+      "lang": "en-US",
+      "cssWidth": 1440,
+      "cssHeight": 8280,
+      "pxWidth": 2880,
+      "pxHeight": 16560,
+      "bytes": 15770302,
+      "brokenImages": [],
+      "hidden": 0,
+      "notes": []
+    },
+    {
+      "id": "list",
+      "url": "https://pt-mtjm.co.id/list/",
+      "file": "list.png",
+      "lang": "en-US",
+      "cssWidth": 1440,
+      "cssHeight": 8877,
+      "pxWidth": 2880,
+      "pxHeight": 17754,
+      "bytes": 5727454,
+      "brokenImages": [],
+      "hidden": 0,
+      "notes": []
+    },
+    {
+      "id": "images",
+      "url": "https://pt-mtjm.co.id/images/",
+      "file": "images.png",
+      "lang": "en-US",
+      "cssWidth": 1614,
+      "cssHeight": 8232,
+      "pxWidth": 2880,
+      "pxHeight": 16464,
+      "bytes": 44751091,
+      "brokenImages": [],
+      "hidden": 0,
+      "notes": [
+        "halaman lebih lebar (1614px) dari viewport: tangkapan dipotong ke 1440px"
+      ]
+    },
+    {
+      "id": "certificate",
+      "url": "https://pt-mtjm.co.id/certificate/",
+      "file": "certificate.png",
+      "lang": "en-US",
+      "cssWidth": 1440,
+      "cssHeight": 3706,
+      "pxWidth": 2880,
+      "pxHeight": 7412,
+      "bytes": 13907301,
+      "brokenImages": [],
+      "hidden": 0,
+      "notes": []
+    },
+    {
+      "id": "contact",
+      "url": "https://pt-mtjm.co.id/contact/",
+      "file": "contact.png",
+      "lang": "en-US",
+      "cssWidth": 1440,
+      "cssHeight": 2503,
+      "pxWidth": 2880,
+      "pxHeight": 5006,
+      "bytes": 1945065,
+      "brokenImages": [],
+      "hidden": 0,
+      "notes": []
+    }
+  ]
+}

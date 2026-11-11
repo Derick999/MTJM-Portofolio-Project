@@ -8,7 +8,16 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const ease = Easing.inOut(Easing.cubic);
 
 /** Halaman pencarian tiruan: kolom di tengah -> (Enter) kolom naik dan hasil muncul. */
-export const SearchPage = ({ frame, state }: { frame: number; state: Scene4State }) => {
+export const SearchPage = ({
+  frame,
+  state,
+  results = CONFIG.search.results,
+}: {
+  frame: number;
+  state: Scene4State;
+  /** daftar hasil yang ditampilkan (default: hasil video portofolio; composition MainSite memberi hasil web utama) */
+  results?: readonly { title: string; url: string; description: string }[];
+}) => {
   const e = ease(state.results);
   const B = PAGE.fieldBefore;
   const A = PAGE.fieldAfter;
@@ -63,7 +72,7 @@ export const SearchPage = ({ frame, state }: { frame: number; state: Scene4State
           transform: `translateY(${(1 - state.results) * 26}px)`,
         }}
       >
-        {S.results.map((r, i) => (
+        {results.map((r, i) => (
           <div key={r.url} style={{ width: 920, height: PAGE.resultGap }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 19, color: "#4d5a70" }}>
               <span style={{ width: 24, height: 24, borderRadius: "50%", background: i === 0 ? COLORS.brand : COLORS.navy, flex: "none" }} />

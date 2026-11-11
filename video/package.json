@@ -7,7 +7,13 @@
     "photos": "node scripts/prepare-photos.mjs",
     "render": "node scripts/prepare-photos.mjs && remotion render src/index.ts Promo-16x9 out/mtjm-promo.mp4 --codec=h264 --gl=angle --concurrency=3",
     "render:square": "node scripts/prepare-photos.mjs && remotion render src/index.ts Promo-1x1 out/mtjm-promo-square.mp4 --codec=h264 --gl=angle --concurrency=3",
-    "still": "remotion still src/index.ts Promo-16x9 --gl=angle --concurrency=3"
+    "capture:main": "node scripts/capture-main.ts",
+    "still": "remotion still src/index.ts Promo-16x9 --gl=angle --concurrency=3",
+    "prepare:main": "node scripts/prepare-main.mjs",
+    "studio:main": "node scripts/prepare-photos.mjs && node scripts/prepare-main.mjs && remotion studio src/index.ts",
+    "render:main": "node scripts/prepare-photos.mjs && node scripts/prepare-main.mjs && remotion render src/index.ts MainSite-16x9 out/mainsite.mp4 --codec=h264 --crf=18 --jpeg-quality=95 --gl=angle --concurrency=3",
+    "render:main:square": "node scripts/prepare-photos.mjs && node scripts/prepare-main.mjs && remotion render src/index.ts MainSite-1x1 out/mainsite-square.mp4 --codec=h264 --crf=18 --jpeg-quality=95 --gl=angle --concurrency=3",
+    "preview:main": "node scripts/prepare-photos.mjs && node scripts/prepare-main.mjs && remotion render src/index.ts MainSite-16x9 out/preview-main.mp4 --codec=h264 --gl=angle --concurrency=3 --scale=0.5"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",
@@ -24,6 +30,7 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/three": "^0.186.0",
+    "playwright": "^1.65.0",
     "typescript": "^7.0.2"
   }
 }

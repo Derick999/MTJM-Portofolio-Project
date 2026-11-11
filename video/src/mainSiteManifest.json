@@ -1,0 +1,106 @@
+{
+  "pages": {
+    "certificate": {
+      "file": "/main-site-build/certificate.jpg",
+      "width": 1920,
+      "height": 4941
+    },
+    "contact": {
+      "file": "/main-site-build/contact.jpg",
+      "width": 1920,
+      "height": 3337
+    },
+    "home": {
+      "file": "/main-site-build/home.jpg",
+      "width": 1920,
+      "height": 6357
+    },
+    "images": {
+      "file": "/main-site-build/images.jpg",
+      "width": 1920,
+      "height": 10976
+    },
+    "list": {
+      "file": "/main-site-build/list.jpg",
+      "width": 1920,
+      "height": 11836
+    },
+    "services": {
+      "file": "/main-site-build/services.jpg",
+      "width": 1920,
+      "height": 11040
+    }
+  },
+  "nav": {
+    "header-home": {
+      "file": "/main-site-build/header-home.png",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 133
+    },
+    "header-services": {
+      "file": "/main-site-build/header-services.png",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 133
+    },
+    "header-list": {
+      "file": "/main-site-build/header-list.png",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 133
+    },
+    "header-images": {
+      "file": "/main-site-build/header-images.png",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 133
+    },
+    "header-certificate": {
+      "file": "/main-site-build/header-certificate.png",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 133
+    },
+    "header-contact": {
+      "file": "/main-site-build/header-contact.png",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 133
+    },
+    "project-hover": {
+      "file": "/main-site-build/nav-project-hover.png",
+      "x": 757,
+      "y": 76,
+      "w": 127,
+      "h": 42
+    },
+    "project-open": {
+      "file": "/main-site-build/nav-project-open.png",
+      "x": 757,
+      "y": 76,
+      "w": 131,
+      "h": 123
+    },
+    "list-hover": {
+      "file": "/main-site-build/nav-list-hover.png",
+      "x": 757,
+      "y": 76,
+      "w": 131,
+      "h": 123
+    },
+    "contact-hover": {
+      "file": "/main-site-build/nav-contact-hover.png",
+      "x": 985,
+      "y": 76,
+      "w": 125,
+      "h": 42
+    }
+  }
+}

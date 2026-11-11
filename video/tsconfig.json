@@ -9,7 +9,15 @@
     "noEmit": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
-    "paths": { "@/*": ["../src/*"] }
+    "paths": {
+      "@/*": [
+        "../src/*"
+      ]
+    },
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "remotion.config.ts"]
+  "include": [
+    "src",
+    "remotion.config.ts"
+  ]
 }

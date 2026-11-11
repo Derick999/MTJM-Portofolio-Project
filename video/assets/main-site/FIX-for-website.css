@@ -1,0 +1,31 @@
+/*
+ * FIX untuk web utama pt-mtjm.co.id: teks bertumpuk di bagian "Our Services" (halaman Home).
+ *
+ * MASALAH
+ *   Di kolom Power Plant, Mechanical, dan Civil & Architecture, subtitle "Engineering, Procurement & Construction :"
+ *   terbungkus menjadi dua baris, sedangkan daftar bullet di bawahnya (widget Icon List) naik menimpa baris kedua subtitle.
+ *   Penyebabnya: ketiga widget daftar itu memakai margin atas sangat negatif dari setting Elementor
+ *   (Power Plant -109px, Mechanical -109px, Civil & Architecture -103px), yang hanya pas bila subtitle satu baris.
+ *   Kolom Electrical (-7px) sudah benar. Terjadi pada lebar layar desktop 1440 px dan 1920 px (sudah diuji keduanya).
+ *
+ * ELEMEN
+ *   Widget Icon List (daftar bullet) pada tiga kolom di atas, ID Elementor:
+ *     .elementor-element-09d66f1  (Power Plant)
+ *     .elementor-element-9a2a8c9  (Mechanical)
+ *     .elementor-element-c72add2  (Civil & Architecture)
+ *
+ * CARA MEMASANG (pilih salah satu)
+ *   1. WordPress > Appearance > Customize > Additional CSS: tempel isi blok CSS di bawah, lalu Publish.
+ *   2. Atau di Elementor, buka halaman Home > Edit > Advanced > Margin pada tiga widget Icon List tersebut:
+ *      ubah margin atas dari -109 / -109 / -103 menjadi -7 (sama seperti kolom Electrical).
+ *   Setelah dipasang, muat ulang halaman dan kosongkan cache (plugin cache / CDN) bila ada.
+ *
+ * HASIL
+ *   Isi teks, font, warna, dan urutan elemen tidak berubah; hanya jarak atas daftar bullet. Daftar kini mulai tepat di bawah subtitle
+ *   dan tombol "POWER PLANT >" dst. tetap di tempatnya.
+ */
+.elementor-element-09d66f1,
+.elementor-element-9a2a8c9,
+.elementor-element-c72add2 {
+  margin-top: -7px !important;
+}

@@ -1,0 +1,72 @@
+{
+  "header-home": {
+    "file": "header-home.png",
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 133
+  },
+  "header-services": {
+    "file": "header-services.png",
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 133
+  },
+  "header-list": {
+    "file": "header-list.png",
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 133
+  },
+  "header-images": {
+    "file": "header-images.png",
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 133
+  },
+  "header-certificate": {
+    "file": "header-certificate.png",
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 133
+  },
+  "header-contact": {
+    "file": "header-contact.png",
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 133
+  },
+  "project-hover": {
+    "file": "nav-project-hover.png",
+    "x": 757,
+    "y": 76,
+    "w": 127,
+    "h": 42
+  },
+  "project-open": {
+    "file": "nav-project-open.png",
+    "x": 757,
+    "y": 76,
+    "w": 131,
+    "h": 123
+  },
+  "list-hover": {
+    "file": "nav-list-hover.png",
+    "x": 757,
+    "y": 76,
+    "w": 131,
+    "h": 123
+  },
+  "contact-hover": {
+    "file": "nav-contact-hover.png",
+    "x": 985,
+    "y": 76,
+    "w": 125,
+    "h": 42
+  }
+}
