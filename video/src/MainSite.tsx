@@ -10,7 +10,7 @@ import "./web.css";
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 // Composition "MainSite": promosi WEB UTAMA (pt-mtjm.co.id). Adegan 1-3 = Bumi malam + titik proyek + counter (komponen dan gerak yang
-// sama dengan Promo, config.ts; tanpa teks pembuka dan tanpa teks layanan), adegan 4-9 = tangkapan layar asli web utama (config.main.ts, script.main.ts).
+// sama dengan Promo, config.ts; tanpa teks pembuka dan tanpa teks layanan), adegan 4-8 = tangkapan layar asli web utama (config.main.ts, script.main.ts).
 const S4_START = sec(MAIN.scenes.s4[0]);
 const GLOBE_END = S4_START + sec(CONFIG.scene4.backdrop.globeEnd);
 
@@ -64,7 +64,7 @@ export const MainSite = () => {
             <Scene23Globe from={EARTH_FADE_IN_AT} fadeInSeconds={MAIN.earthFadeInSeconds} showServiceList={false} statsStartSec={MAIN.counterStart} />
           </Sequence>
         </AbsoluteFill>
-        {/* Adegan 4-9: jendela browser dengan tangkapan layar asli, lalu penutup */}
+        {/* Adegan 4-8: jendela browser dengan tangkapan layar asli, lalu penutup */}
         <Sequence from={S4_START} durationInFrames={sec(MAIN.timelineEnd - MAIN.scenes.s4[0])}>
           <SceneMain />
         </Sequence>

@@ -29,6 +29,10 @@ for (const [id, n] of Object.entries(nav)) {
   fs.copyFileSync(path.join(src, n.file), path.join(out, n.file));
   nav[id] = { ...n, file: `/main-site-build/${n.file}` };
 }
-fs.writeFileSync(path.join(root, "src/mainSiteManifest.json"), JSON.stringify({ pages, nav }, null, 2) + "\n");
+// posisi elemen hasil ukur DOM (menu, dropdown, tombol, bagian Home, footer) dari capture-main.ts
+const targetsFile = path.join(src, "targets.json");
+if (!fs.existsSync(targetsFile)) throw new Error("assets/main-site/targets.json tidak ada: jalankan npm run capture:main");
+const targets = JSON.parse(fs.readFileSync(targetsFile, "utf8"));
+fs.writeFileSync(path.join(root, "src/mainSiteManifest.json"), JSON.stringify({ pages, nav, targets }, null, 2) + String.fromCharCode(10));
 const ids = Object.keys(pages);
 console.log(ids.length ? `Web utama: ${ids.length} halaman diproses (${ids.map((i) => `${i} ${pages[i].width}x${pages[i].height}`).join(", ")})` : "Web utama: tidak ada tangkapan (jalankan npm run capture:main)");

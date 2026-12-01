@@ -8,3 +8,5 @@ out
 /public/main-site-build
 !/assets/main-site/nav-*.png
 !/assets/main-site/header-*.png
+/assets/main-site/_old/
+/assets/main-site/_tmp/

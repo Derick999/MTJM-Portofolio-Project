@@ -1,10 +1,26 @@
 // Skrip interaksi composition MainSite (terpisah dari script.ts). Semua `frame` = frame sejak awal adegan 4, 30 fps.
-// Ubah angka detik untuk mempercepat/memperlambat. Teks, query, halaman, dan posisi elemen ada di config.main.ts.
+// Waktu diatur di config.main.ts (HOME_SCROLL, MENU, CONTACT, CLOSING). Posisi elemen dibaca dari targets.json hasil ukur DOM
+// (capture-main.ts), jadi tidak ada koordinat yang ditulis tangan di sini.
 import { Easing } from "remotion";
 import { sec } from "./config";
-import { CLOSING_T, MAIN } from "./config.main";
+import { MAIN } from "./config.main";
+import manifest from "./mainSiteManifest.json";
 import type { Step } from "./script";
 import { WIN } from "./ui/layout";
+
+type Rect = { x: number; y: number; w: number; h: number };
+/** targets.json (masuk mainSiteManifest.json lewat prepare-main). Posisi menu = pada jendela; posisi bagian = pada halaman penuh. */
+const T = manifest.targets as unknown as {
+  headerHeight: number;
+  nav: Record<"home" | "services" | "project" | "certificate" | "contact" | "about" | "news", Rect>;
+  dropdown: Record<"list" | "images", Rect>;
+  sections: Record<"services" | "projects" | "clients" | "footer" | "footerServices" | "footerContact" | "footerMap", Rect>;
+};
+const pagesInfo = manifest.pages as Record<string, { width: number; height: number }>;
+const K = WIN.w / MAIN.shotCssWidth; // px layar per px CSS tangkapan
+/** Tinggi tampilan jendela dan batas gulir tiap halaman (px CSS tangkapan). */
+const VIEW_CSS = (WIN.h - WIN.chrome) / K;
+const maxScroll = (id: string) => Math.max(0, (pagesInfo[id] ? (pagesInfo[id].height / pagesInfo[id].width) * MAIN.shotCssWidth : 0) - VIEW_CSS);
 
 const SC = MAIN.scenes;
 /** frame (sejak awal adegan 4) untuk `offset` detik setelah awal adegan `scene`. */
@@ -33,17 +49,18 @@ export const HOME_LOADED_FRAME = OPEN_FRAME + sec(0.05) + sec(0.55);
 // ---------------------------------------------------------------------------
 export interface ScrollSeg {
   frame: number;
-  /** tujuan gulir dalam piksel CSS tangkapan layar (lebar 1440) */
+  /** tujuan gulir dalam piksel CSS tangkapan layar */
   toY: number;
   duration: number;
 }
 
-const ease = Easing.inOut(Easing.cubic);
+// perlambatan lembut di awal/akhir tiap segmen, bagian tengah hampir konstan
+const ease = Easing.bezier(0.4, 0.15, 0.6, 0.85);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-/** Posisi gulir (px CSS tangkapan) pada frame tertentu: gerak halus (ease in-out) antar segmen, mulai dari `startY`. */
-export const scrollAtMain = (frame: number, segs: ScrollSeg[], startY = 0) => {
-  let y = startY;
+/** Posisi gulir (px CSS tangkapan) pada frame tertentu: gerak halus antar segmen, mulai dari 0. */
+export const scrollAtMain = (frame: number, segs: ScrollSeg[]) => {
+  let y = 0;
   for (const s of segs) {
     if (frame < s.frame) return y;
     const p = ease(clamp01((frame - s.frame) / s.duration));
@@ -53,73 +70,88 @@ export const scrollAtMain = (frame: number, segs: ScrollSeg[], startY = 0) => {
   return y;
 };
 
-/** Satu "tampilan halaman" di jendela. `key` = identitas gulirnya (Home muncul dua kali dengan gulir berbeda). */
-export type PageKey = "home" | "list" | "images" | "home2" | "contact";
-export const PAGE_ID: Record<PageKey, "home" | "list" | "images" | "contact"> = { home: "home", list: "list", images: "images", home2: "home", contact: "contact" };
+/** Halaman yang tampil di jendela, berurutan: Home -> List -> (Images, opsional) -> Contact. Home tidak muncul lagi setelah berpindah. */
+export type PageKey = "home" | "list" | "images" | "contact";
 
-export const SCROLL: Record<PageKey, { startY: number; segs: ScrollSeg[] }> = {
-  // adegan 5: dari hero ke "Our Services", lalu berhenti (kursor ke menu Project yang sticky)
-  home: { startY: 0, segs: [{ frame: at("s5", MAIN.scroll.homeToServices.startAfterScene), toY: MAIN.scroll.homeToServices.toY, duration: sec(MAIN.scroll.homeToServices.seconds) }] },
-  list: { startY: 0, segs: [{ frame: at("s7", 0.3), toY: 1700, duration: sec(2.6) }] },
-  images: { startY: 0, segs: [{ frame: at("s7", 3.6), toY: 900, duration: sec(1.4) }] },
-  home2: { startY: MAIN.targets.clientsFrom, segs: [{ frame: at("s8", 0.7), toY: MAIN.targets.clientsTo, duration: sec(2.9) }] },
-  contact: { startY: 0, segs: [] },
+/** Judul bagian berhenti tepat di bawah header sticky. */
+const below = (y: number) => y - T.headerHeight - MAIN.scrollMargin;
+const HOME_TARGET = {
+  services: Math.min(below(T.sections.services.y), maxScroll("home")),
+  projects: Math.min(below(T.sections.projects.y), maxScroll("home")),
+  // bagian klien utuh di layar, footer belum masuk (tepi bawah jendela = awal footer)
+  clients: Math.min(T.sections.footer.y - VIEW_CSS, maxScroll("home")),
+  // akhir halaman: daftar layanan, kontak, dan peta di footer
+  footer: maxScroll("home"),
+};
+/** Segmen gulir Home dari config: satu gerakan berurutan, jeda singkat di tiap bagian. */
+const homeSegs = (): ScrollSeg[] => {
+  const H = MAIN.scroll.home;
+  const out: ScrollSeg[] = [];
+  let t = H.startAt;
+  for (const part of H.sections) {
+    out.push({ frame: at("s5", t), toY: HOME_TARGET[part.to], duration: sec(part.seconds) });
+    t += part.seconds + H.hold;
+  }
+  return out;
 };
 
-export const scrollOf = (key: PageKey, frame: number) => scrollAtMain(frame, SCROLL[key].segs, SCROLL[key].startY);
+const M = MAIN.menu;
+const IMAGES_AT = M.listScrollStart + 2.8; // hanya bila showImages
+
+export const SCROLL: Record<PageKey, ScrollSeg[]> = {
+  home: homeSegs(),
+  list: [{ frame: at("s6", M.listScrollStart), toY: Math.min(M.listScrollTo, maxScroll("list")), duration: sec(MAIN.showImages ? 2.5 : M.listScrollSeconds) }],
+  images: [{ frame: at("s6", IMAGES_AT + 0.5), toY: Math.min(900, maxScroll("images")), duration: sec(1.6) }],
+  contact: [],
+};
+
+export const scrollOf = (key: PageKey, frame: number) => scrollAtMain(frame, SCROLL[key]);
 
 // ---------------------------------------------------------------------------
-// Waktu penutup (adegan 9), dalam frame sejak awal adegan 4
-// ---------------------------------------------------------------------------
-export const S9F = (o: number) => at("s9", o);
-export const CONTACT_CLICK = S9F(CLOSING_T.click);
-
-// ---------------------------------------------------------------------------
-// Pergantian halaman: "dip" = memuat (putih sebentar), "fade" = crossfade
+// Pergantian halaman (crossfade)
 // ---------------------------------------------------------------------------
 export interface PageEntry {
   key: PageKey;
   at: number;
-  kind: "dip" | "fade";
   seconds: number;
 }
 
-// Klik di menu Project -> dropdown -> klik List (adegan 5-6)
-const P_ARRIVE = 5.2; // kursor tiba di "Project" (detik sejak awal adegan 5)
-const P_CLICK = 5.7; // klik Project: dropdown terbuka
-const L_ARRIVE = 6.5; // kursor tiba di "List"
-const L_CLICK = 7.0; // klik List: halaman daftar proyek dimuat
-export const LOAD_SECONDS = 0.7;
+const C = MAIN.contact;
+const CONTACT_CLICK_S = C.cursorMove + C.hoverPause; // detik sejak awal adegan 7
+export const CONTACT_CLICK = at("s7", CONTACT_CLICK_S);
 
 export const PAGES: PageEntry[] = [
-  { key: "list", at: at("s5", L_CLICK + 0.05), kind: "dip", seconds: LOAD_SECONDS },
-  { key: "images", at: at("s7", 3.0), kind: "fade", seconds: 0.6 },
-  { key: "home2", at: at("s8", 0), kind: "fade", seconds: 0.6 },
-  { key: "contact", at: CONTACT_CLICK + sec(0.05), kind: "dip", seconds: MAIN.closing.loadSeconds },
+  { key: "list", at: at("s6", M.listClick + 0.05), seconds: M.fadeSeconds },
+  ...(MAIN.showImages ? [{ key: "images" as const, at: at("s6", IMAGES_AT), seconds: M.fadeSeconds }] : []),
+  { key: "contact", at: CONTACT_CLICK + sec(0.05), seconds: C.fadeSeconds },
 ];
 
 // ---------------------------------------------------------------------------
-// Kursor adegan 5-6 dan 9: koordinat jendela (menu header sticky = posisi tetap pada jendela, tidak ikut gulir)
+// Kursor adegan 6 dan 7: koordinat jendela (menu header sticky = posisi tetap pada jendela, tidak ikut gulir)
 // ---------------------------------------------------------------------------
-const K = WIN.w / MAIN.shotCssWidth; // px layar per px CSS tangkapan
-const winPt = (p: { x: number; y: number }) => ({ x: p.x * K, y: WIN.chrome + p.y * K });
-const T = MAIN.targets;
+/** Titik tengah elemen (px CSS viewport) dalam koordinat jendela video. */
+const winCenter = (r: Rect) => ({ x: (r.x + r.w / 2) * K, y: WIN.chrome + (r.y + r.h / 2) * K });
+const P_PROJECT = winCenter(T.nav.project);
+const P_LIST = winCenter(T.dropdown.list);
+const P_CONTACT = winCenter(T.nav.contact);
+
 interface Way {
   from: number;
   to: number;
   x: number;
   y: number;
 }
-const s5 = (o: number) => at("s5", o);
-const CURSOR_FROM = { x: WIN.w - 330, y: WIN.chrome + 330 };
-const CURSOR_FROM9 = { x: WIN.w - 260, y: WIN.chrome + 420 };
+const s6 = (o: number) => at("s6", o);
+const s7 = (o: number) => at("s7", o);
+const CURSOR_FROM6 = { x: WIN.w - 330, y: WIN.chrome + 330 };
+const CURSOR_FROM7 = { x: WIN.w - 260, y: WIN.chrome + 420 };
 
 /** Waypoint kursor: dari titik sebelumnya ke titik ini, mulai `from` dan tiba `to`. */
-export const CURSOR_A: Way[] = [
-  { from: s5(P_ARRIVE - 1.0), to: s5(P_ARRIVE), ...winPt(T.navProject) },
-  { from: s5(P_CLICK + 0.2), to: s5(L_ARRIVE), ...winPt(T.navList) },
+const CURSOR_A: Way[] = [
+  { from: s6(0), to: s6(M.projectArrive), ...P_PROJECT },
+  { from: s6(M.projectClick + 0.2), to: s6(M.listArrive), ...P_LIST },
 ];
-export const CURSOR_B: Way[] = [{ from: S9F(0), to: S9F(CLOSING_T.click - MAIN.closing.hoverPause), ...winPt(T.navContact) }];
+const CURSOR_B: Way[] = [{ from: s7(0), to: s7(C.cursorMove), ...P_CONTACT }];
 
 const moveEase = Easing.bezier(0.45, 0, 0.2, 1);
 const path = (frame: number, ways: Way[], start: { x: number; y: number }) => {
@@ -139,24 +171,24 @@ const path = (frame: number, ways: Way[], start: { x: number; y: number }) => {
   }
   return from;
 };
-export const cursorAAt = (frame: number) => path(frame, CURSOR_A, CURSOR_FROM);
-export const cursorBAt = (frame: number) => path(frame, CURSOR_B, CURSOR_FROM9);
+export const cursorAAt = (frame: number) => path(frame, CURSOR_A, CURSOR_FROM6);
+export const cursorBAt = (frame: number) => path(frame, CURSOR_B, CURSOR_FROM7);
 
 export const CLICKS_A = [
-  { frame: s5(P_CLICK), ...winPt(T.navProject) },
-  { frame: s5(L_CLICK), ...winPt(T.navList) },
+  { frame: s6(M.projectClick), ...P_PROJECT },
+  { frame: s6(M.listClick), ...P_LIST },
 ];
-export const CLICKS_B = [{ frame: CONTACT_CLICK, ...winPt(T.navContact) }];
+export const CLICKS_B = [{ frame: CONTACT_CLICK, ...P_CONTACT }];
 
-/** Kursor A terlihat dari mendekati Project sampai sebentar setelah klik List; kursor B dari awal adegan 9 sampai penutup mengecil. */
-export const cursorAOpacity = (frame: number) => clamp01((frame - s5(P_ARRIVE - 1.0)) / sec(0.3)) * (1 - clamp01((frame - (s5(L_CLICK) + sec(0.5))) / sec(0.3)));
-export const cursorBOpacity = (frame: number) => clamp01((frame - S9F(0)) / sec(0.3)) * (1 - clamp01((frame - (CONTACT_CLICK + sec(0.6))) / sec(0.3)));
+/** Kursor A: adegan 6 sampai sebentar setelah klik List; kursor B: adegan 7 sampai halaman Contact tampil. */
+export const cursorAOpacity = (frame: number) => clamp01((frame - s6(0)) / sec(0.3)) * (1 - clamp01((frame - (s6(M.listClick) + sec(0.5))) / sec(0.3)));
+export const cursorBOpacity = (frame: number) => clamp01((frame - s7(0)) / sec(0.3)) * (1 - clamp01((frame - (CONTACT_CLICK + sec(0.6))) / sec(0.3)));
 
 /** Keadaan menu (potongan gambar dari situs asli) dan kapan tampil. `until` = frame berakhir. Menutupi header di posisi aslinya. */
 export type NavState = "project-hover" | "project-open" | "list-hover" | "contact-hover";
 export const NAV_TIMELINE: { state: NavState; from: number; until: number }[] = [
-  { state: "project-hover", from: s5(P_ARRIVE), until: s5(P_CLICK) },
-  { state: "project-open", from: s5(P_CLICK), until: s5(L_ARRIVE) },
-  { state: "list-hover", from: s5(L_ARRIVE), until: s5(L_CLICK + 0.05 + LOAD_SECONDS / 2) },
-  { state: "contact-hover", from: S9F(CLOSING_T.click - MAIN.closing.hoverPause), until: CONTACT_CLICK + sec(0.05 + MAIN.closing.loadSeconds / 2) },
+  { state: "project-hover", from: s6(M.projectArrive), until: s6(M.projectClick) },
+  { state: "project-open", from: s6(M.projectClick), until: s6(M.listArrive) },
+  { state: "list-hover", from: s6(M.listArrive), until: s6(M.listClick + 0.05 + M.fadeSeconds) },
+  { state: "contact-hover", from: s7(C.cursorMove), until: CONTACT_CLICK + sec(0.05 + C.fadeSeconds) },
 ];

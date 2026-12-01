@@ -10,7 +10,6 @@ import {
   NAV_TIMELINE,
   OPEN_FRAME,
   PAGES,
-  PAGE_ID,
   SCENE4_MAIN_SCRIPT,
   at,
   cursorAAt,
@@ -31,12 +30,16 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const K = WIN.w / MAIN.shotCssWidth; // px layar per px CSS tangkapan
 
-type PageId = keyof typeof manifest.pages;
-type NavId = keyof typeof manifest.nav;
+// halaman/potongan yang gagal ditangkap (mis. halaman error di situs) tidak ada di manifest
+const pagesInfo = manifest.pages as Record<string, { file: string; width: number; height: number }>;
+const navClips = manifest.nav as Record<string, { file: string; x: number; y: number; w: number; h: number }>;
+type PageId = string;
+type NavId = string;
 
 /** Potongan gambar asli dari situs (keadaan menu, header sticky) pada koordinat jendela (px CSS). */
 const NavClip = ({ id, opacity = 1 }: { id: NavId; opacity?: number }) => {
-  const n = manifest.nav[id];
+  const n = navClips[id];
+  if (!n) return null;
   return <Img src={staticFile(n.file.slice(1))} style={{ position: "absolute", left: n.x * K, top: n.y * K, width: n.w * K, height: n.h * K, opacity, pointerEvents: "none" }} />;
 };
 
@@ -45,14 +48,15 @@ const NavClip = ({ id, opacity = 1 }: { id: NavId; opacity?: number }) => {
  * saat halaman bergulir, potongan header asli (isi halaman disembunyikan) ditumpuk tetap di atas.
  */
 export const Screenshot = ({ id, scrollCss }: { id: PageId; scrollCss: number }) => {
-  const shot = manifest.pages[id];
+  const shot = pagesInfo[id];
+  if (!shot) return null;
   const hdr = `header-${id}` as NavId;
   return (
     <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: "#ffffff" }}>
       <div style={{ position: "absolute", left: 0, top: 0, width: WIN.w, transform: `translateY(${-scrollCss * K}px)` }}>
         <Img src={staticFile(shot.file.slice(1))} style={{ display: "block", width: WIN.w, height: (shot.height / shot.width) * WIN.w }} />
       </div>
-      {scrollCss > 0.5 && manifest.nav[hdr] ? <NavClip id={hdr} /> : null}
+      {scrollCss > 0.5 && navClips[hdr] ? <NavClip id={hdr} /> : null}
     </div>
   );
 };
@@ -96,9 +100,9 @@ const ClosingCard = ({ f9, u }: { f9: number; u: number }) => {
 };
 
 /**
- * Adegan 4-9 composition MainSite (frame sejak awal adegan 4): satu jendela browser sepanjang adegan. Pencarian -> Home (menggulir ke
- * "Our Services") -> kursor ke menu Project (hover, klik, dropdown, klik List) -> daftar proyek -> galeri -> Home bagian logo klien ->
- * klik Contact -> layar mengecil ke navy, logo, teks penutup. Halaman = tangkapan layar asli; keadaan menu = potongan gambar dari situs asli.
+ * Adegan 4-8 composition MainSite (frame sejak awal adegan 4): satu jendela browser sepanjang adegan. Pencarian -> Home satu kali gulir
+ * (Services, Projects, klien, footer) -> menu Project (aktif, dropdown, klik List) -> daftar proyek -> klik Contact -> halaman Contact ->
+ * layar mengecil ke navy, logo, alamat web. Halaman = tangkapan layar asli; keadaan menu = potongan gambar dari situs asli.
  */
 export const SceneMain = () => {
   const frame = useCurrentFrame();
@@ -124,10 +128,10 @@ export const SceneMain = () => {
   const rx = lerp(T.rotX, 0, fly);
   const rz = lerp(T.rotZ, 0, fly);
 
-  // adegan 5: jendela mengecil sedikit (komposisi sama dengan composition lama); adegan 9: mengecil ke navy
+  // adegan 5: jendela mengecil sedikit (komposisi sama dengan composition lama); adegan 8: mengecil ke navy
   const s5 = at("s5", 0);
   const settle = Easing.inOut(Easing.cubic)(clamp01((frame - s5) / sec(CONFIG.scene58.settleSeconds)));
-  const f9 = (frame - at("s9", 0)) / 30; // detik sejak awal adegan 9
+  const f9 = (frame - at("s8", 0)) / 30; // detik sejak awal adegan 8 (penutup)
   const shrinkK = Easing.inOut(Easing.cubic)(clamp01((f9 - CLOSING_T.shrinkStart) / C.shrink.seconds));
   const scale = lerp(fit * push, fit * CONFIG.scene58.windowScale, settle) * lerp(1, C.shrink.toScale, shrinkK);
   const shiftY = -CONFIG.scene58.windowShiftY * u * settle * (1 - shrinkK);
@@ -142,9 +146,9 @@ export const SceneMain = () => {
   const pT = entry ? clamp01((frame - entry.at) / sec(entry.seconds)) : 1;
   const prevKey: PageKey = activeIdx > 0 ? PAGES[activeIdx - 1].key : "home";
   const curKey: PageKey = entry ? entry.key : "home";
-  const dipSwitched = entry?.kind === "dip" ? pT >= 0.5 : true;
-  const shownKey: PageKey = !entry ? "home" : entry.kind === "dip" ? (dipSwitched ? curKey : prevKey) : curKey;
-  const metaKey = PAGE_ID[shownKey] as keyof typeof MAIN.pageMeta;
+  // crossfade: judul tab dan alamat berganti di tengah pergantian
+  const shownKey: PageKey = !entry ? "home" : pT >= 0.5 ? curKey : prevKey;
+  const metaKey = shownKey as keyof typeof MAIN.pageMeta;
 
   const loaded = state.navigating > 0.35;
   const inSearch = !homeShown;
@@ -162,31 +166,35 @@ export const SceneMain = () => {
         ? `search?q=${MAIN.searchQuery.replace(/ /g, "+")}`
         : CONFIG.search.addressBefore
     : MAIN.pageMeta[metaKey].address;
-  const progress = inSearch ? (state.navigating > 0 ? state.navigating : 0) : entry?.kind === "dip" && pT < 1 ? pT : 0;
+  const progress = inSearch ? (state.navigating > 0 ? state.navigating : 0) : entry && pT < 1 ? pT : 0;
 
   const reveal = 1 - clamp01((frame - HOME_LOADED_FRAME) / sec(0.35)); // putih (pemuatan pertama) memudar menjadi Home
-  const dipWhite = entry?.kind === "dip" ? 1 - Math.abs(2 * pT - 1) : 0;
 
-  const renderPage = (key: PageKey) => <Screenshot id={PAGE_ID[key]} scrollCss={scrollOf(key, frame)} />;
+  const renderPage = (key: PageKey) => <Screenshot id={key} scrollCss={scrollOf(key, frame)} />;
+
+  // keadaan menu dari situs asli (hover / dropdown) menutupi header pada posisi aslinya; ikut halaman yang sedang memudar (lapisan bawah)
+  const navNow = NAV_TIMELINE.find((n) => frame >= n.from && frame < n.until);
+  const navOverlay = navNow && homeShown ? <NavClip id={navNow.state as NavId} /> : null;
 
   let pageNode: ReactNode;
   if (inSearch) {
     pageNode = <SearchPage frame={frame} state={state} results={results} />;
   } else if (!entry) {
-    pageNode = renderPage("home");
-  } else if (entry.kind === "fade") {
     pageNode = (
       <>
-        {renderPage(prevKey)}
-        <div style={{ position: "absolute", inset: 0, opacity: Easing.inOut(Easing.cubic)(pT) }}>{renderPage(curKey)}</div>
+        {renderPage("home")}
+        {navOverlay}
       </>
     );
   } else {
-    pageNode = renderPage(dipSwitched ? curKey : prevKey);
+    pageNode = (
+      <>
+        {renderPage(prevKey)}
+        {navOverlay}
+        <div style={{ position: "absolute", inset: 0, opacity: Easing.inOut(Easing.cubic)(pT) }}>{renderPage(curKey)}</div>
+      </>
+    );
   }
-
-  // keadaan menu dari situs asli (hover / dropdown), menutupi header pada posisi aslinya
-  const navNow = NAV_TIMELINE.find((n) => frame >= n.from && frame < n.until);
 
   // --- kursor -------------------------------------------------------------------------------------------------
   const cur4 = cursorAt(frame, steps);
@@ -220,9 +228,8 @@ export const SceneMain = () => {
         >
           <BrowserWindow tabTitle={tabTitle} address={address} progress={progress}>
             {pageNode}
-            {navNow && homeShown ? <NavClip id={navNow.state as NavId} /> : null}
-            {/* putih = pemuatan halaman (hasil pencarian -> Home, klik List -> daftar proyek, klik Contact -> halaman Contact) */}
-            <div style={{ position: "absolute", inset: 0, background: "#ffffff", opacity: homeShown ? Math.max(reveal, dipWhite) : 0, pointerEvents: "none" }} />
+            {/* putih = pemuatan pertama (hasil pencarian -> Home); pergantian halaman berikutnya memakai crossfade */}
+            <div style={{ position: "absolute", inset: 0, background: "#ffffff", opacity: homeShown ? reveal : 0, pointerEvents: "none" }} />
           </BrowserWindow>
           <CursorView frame={frame} x={cur4.x} y={cur4.y} clicks={clicks4} opacity={cursor4Opacity} />
           <CursorView frame={frame} x={curA.x} y={curA.y} clicks={CLICKS_A} opacity={cursorAOpacity(frame)} />
