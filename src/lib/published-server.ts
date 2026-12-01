@@ -12,6 +12,8 @@ export interface PublishedRow {
   city: string;
   province: string;
   year: number;
+  /** Bagian pekerjaan: dipakai untuk membedakan judul proyek bernama kembar. */
+  scope: string;
   created_at: string;
   category: string;
   services: string[];
@@ -23,7 +25,7 @@ interface RawRow extends Omit<PublishedRow, "services" | "photos"> {
   project_photos: { url: string; sort_order: number }[] | null;
 }
 
-const COLUMNS = "slug,name,client,city,province,year,created_at,category,services,project_photos(url,sort_order)";
+const COLUMNS = "slug,name,client,city,province,year,scope,created_at,category,services,project_photos(url,sort_order)";
 
 const normalize = (r: RawRow): PublishedRow => {
   const { project_photos, services, ...rest } = r;
@@ -60,7 +62,7 @@ async function loadPublished(): Promise<PublishedRow[] | null> {
   }
 }
 
-const cached = unstable_cache(loadPublished, ["published-projects"], { revalidate: 60, tags: ["projects"] });
+const cached = unstable_cache(loadPublished, ["published-projects", "v2"], { revalidate: 60, tags: ["projects"] });
 
 /** Semua proyek published (ringan), di-cache 60 detik dan dipakai bersama beranda, navbar, dan pencarian. null bila gagal. */
 export async function getPublished(): Promise<PublishedRow[] | null> {

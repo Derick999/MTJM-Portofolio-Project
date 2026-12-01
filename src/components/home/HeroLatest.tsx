@@ -21,7 +21,7 @@ export function HeroLatest({ latest }: { latest: LatestProject[] }) {
             <ProjectPhoto src={p.photo} alt="" sizes="80px" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-bold">{p.name}</span>
+            <span className="line-clamp-2 text-sm font-bold leading-snug">{p.name}</span>
             <span className="block truncate text-xs text-muted">
               {p.label} &middot; {p.city}
             </span>

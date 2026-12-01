@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { GROUPS, GROUP_MAP, SERVICE_MAP, groupOf, isGroup, isService, resolveModel, servicesOf } from "@/config/services";
 import { SITE } from "@/config/site";
 import { mainSiteHref } from "@/lib/links";
+import { matchesTitle } from "@/lib/display-title";
 import { filterOptions, filterProjects, serviceCounts, sortProjects, EMPTY_FILTERS } from "@/lib/filters";
 import { usePublicProjects } from "@/lib/projects";
 import type { Project } from "@/lib/types";
@@ -65,7 +66,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
     const needle = q.trim().toLowerCase();
     if (!needle) return base;
     // klien ikut dicari hanya bila namanya boleh tampil ke publik
-    return base.filter((p) => p.name.toLowerCase().includes(needle) || (SITE.showClientNames && `${p.owner} ${p.customer} ${p.client}`.toLowerCase().includes(needle)));
+    return base.filter((p) => matchesTitle(p, all, needle) || (SITE.showClientNames && `${p.owner} ${p.customer} ${p.client}`.toLowerCase().includes(needle)));
   }, [all, layanan, provinsi, kota, tahun, q]);
   const sorted = useMemo(() => sortProjects(filtered, "tahun-baru"), [filtered]);
 
@@ -338,7 +339,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
             </ul>
           )}
           <LazyWhenVisible className={`relative isolate z-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-sm ${box}`} fallback={<div className="skeleton h-full w-full" />}>
-            <MapView projects={filtered} provinceFilter={provinsi} point={point} onPoint={pickPoint} onProvince={pickProvince} fitToResults={anyFilter} resetKey={resetKey} />
+            <MapView projects={filtered} allProjects={all} provinceFilter={provinsi} point={point} onPoint={pickPoint} onProvince={pickProvince} fitToResults={anyFilter} resetKey={resetKey} />
           </LazyWhenVisible>
           {notice && (
             <p role="status" className="mt-2 rounded-lg bg-surface-2 p-3 text-sm">
@@ -355,7 +356,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
                   Tutup
                 </button>
               </div>
-              <ProjectList projects={pointList} onSelect={setSelected} />
+              <ProjectList projects={pointList} allProjects={all} onSelect={setSelected} />
             </div>
           )}
         </section>
@@ -368,6 +369,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
         </h2>
         <ProjectList
           projects={projects ? sorted : null}
+          allProjects={all}
           onSelect={setSelected}
           error={error}
           showCategory
@@ -383,7 +385,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
         />
       </section>
 
-      {selected && <ProjectDetail project={selected} onClose={close} />}
+      {selected && <ProjectDetail project={selected} allProjects={all} onClose={close} />}
     </>
   );
 }

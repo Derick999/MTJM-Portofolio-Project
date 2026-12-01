@@ -1,5 +1,6 @@
 import type { Project } from "@/lib/types";
-import { displayName, placeLabel, publicClient, realPhotos } from "@/lib/display";
+import { placeLabel, publicClient, realPhotos } from "@/lib/display";
+import { getDisplayTitle } from "@/lib/display-title";
 import { projectLabelColor } from "@/lib/service-display";
 import { CategoryIcon } from "./CategoryIcon";
 import { ProjectPhoto } from "./ProjectPhoto";
@@ -7,6 +8,8 @@ import { ProjectPhoto } from "./ProjectPhoto";
 interface Props {
   projects: Project[] | null;
   onSelect: (p: Project) => void;
+  /** Seluruh proyek published (untuk membedakan nama kembar). Bawaan: `projects`. */
+  allProjects?: Project[];
   error?: string | null;
   /** Tampilkan label kategori (dipakai di tab "Semua"). */
   showCategory?: boolean;
@@ -16,7 +19,7 @@ interface Props {
   emptyMessage?: React.ReactNode;
 }
 
-export function ProjectList({ projects, onSelect, error, showCategory = false, grid = false, emptyMessage }: Props) {
+export function ProjectList({ projects, allProjects, onSelect, error, showCategory = false, grid = false, emptyMessage }: Props) {
   if (error) return <p className="rounded border border-danger/50 bg-danger/10 p-4 text-sm">{error}</p>;
 
   if (!projects) {
@@ -62,8 +65,8 @@ export function ProjectList({ projects, onSelect, error, showCategory = false, g
               </span>
             )}
             <span className="min-w-0 flex-1 py-0.5">
-              <span className="block line-clamp-2 text-base font-bold leading-tight group-hover:text-accent">
-                {displayName(p)}
+              <span className="block line-clamp-3 text-base font-bold leading-tight group-hover:text-accent">
+                {getDisplayTitle(p, allProjects ?? projects)}
               </span>
               {showCategory && (
                 <span className="block text-xs font-semibold uppercase tracking-wide" style={{ color: sd.color }}>

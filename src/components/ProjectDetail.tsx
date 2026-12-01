@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { placeLabel, publicText, realPhotos } from "@/lib/display";
+import { getDisplayTitle } from "@/lib/display-title";
 import { projectLabelColor, serviceLabels } from "@/lib/service-display";
 import { SITE } from "@/config/site";
 import { mainSiteHref } from "@/lib/links";
@@ -11,7 +12,9 @@ import { ProjectPhoto } from "./ProjectPhoto";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function ProjectDetail({ project, onClose }: { project: Project; onClose: () => void }) {
+/** `allProjects` = seluruh proyek published (untuk membedakan nama kembar). */
+export function ProjectDetail({ project, allProjects, onClose }: { project: Project; allProjects?: Project[]; onClose: () => void }) {
+  const title = getDisplayTitle(project, allProjects ?? [project]);
   const [idx, setIdx] = useState(0);
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -90,7 +93,7 @@ export function ProjectDetail({ project, onClose }: { project: Project; onClose:
                 {cat.label}
               </span>
               <h2 id={titleId} className="font-display text-2xl font-bold leading-tight">
-                {project.name}
+                {title}
               </h2>
             </div>
           </div>
@@ -108,7 +111,7 @@ export function ProjectDetail({ project, onClose }: { project: Project; onClose:
           {photos.length > 0 && (
             <div>
               <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-surface-2">
-                <ProjectPhoto src={photos[idx] ?? photos[0]} alt={`Foto ${idx + 1} proyek ${project.name}`} sizes="(max-width: 640px) 100vw, 576px" priority />
+                <ProjectPhoto src={photos[idx] ?? photos[0]} alt={`Foto ${idx + 1} proyek ${title}`} sizes="(max-width: 640px) 100vw, 576px" priority />
               </div>
               {photos.length > 1 && (
                 <ul className="mt-2 flex gap-2 overflow-x-auto pb-1" aria-label="Pilih foto">

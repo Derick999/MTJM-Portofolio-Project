@@ -6,6 +6,7 @@ import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import { placeShort } from "@/lib/display";
+import { getDisplayTitle } from "@/lib/display-title";
 import { projectLabelColor } from "@/lib/service-display";
 import { INDONESIA_BOUNDS } from "@/lib/indonesia";
 import type { Project } from "@/lib/types";
@@ -24,6 +25,8 @@ export function projectsAtPoint(pt: MapPoint, projects: Project[]): Project[] {
 interface Props {
   /** Proyek yang lolos filter. */
   projects: Project[];
+  /** Seluruh proyek published (untuk membedakan judul proyek bernama kembar). */
+  allProjects: Project[];
   /** Provinsi yang sedang dipilih di filter (disorot di peta). */
   provinceFilter: string;
   /** Titik yang sedang dipilih (sementara, tidak mengubah filter). */
@@ -49,7 +52,7 @@ const namesOf = (layer: Leaflet.Layer): string[] => (layer as unknown as { featu
 
 const POLY_BASE = { color: "#1887cd", weight: 1, fillColor: "#1887cd" };
 
-export default function MapView({ projects, provinceFilter, point, onPoint, onProvince, fitToResults, resetKey }: Props) {
+export default function MapView({ projects, allProjects, provinceFilter, point, onPoint, onProvince, fitToResults, resetKey }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const state = useRef<{
     L: typeof Leaflet;
@@ -57,9 +60,9 @@ export default function MapView({ projects, provinceFilter, point, onPoint, onPr
     cluster: ClusterGroup;
     geo: Leaflet.GeoJSON | null;
   } | null>(null);
-  const latest = useRef({ projects, provinceFilter, onPoint, onProvince, fitToResults });
+  const latest = useRef({ projects, allProjects, provinceFilter, onPoint, onProvince, fitToResults });
   useEffect(() => {
-    latest.current = { projects, provinceFilter, onPoint, onProvince, fitToResults };
+    latest.current = { projects, allProjects, provinceFilter, onPoint, onProvince, fitToResults };
   });
 
   const styleProvinces = () => {
@@ -92,7 +95,7 @@ export default function MapView({ projects, provinceFilter, point, onPoint, onPr
   const renderMarkers = (initial: boolean) => {
     const s = state.current;
     if (!s) return;
-    const { projects, fitToResults } = latest.current;
+    const { projects, allProjects, fitToResults } = latest.current;
     s.cluster.clearLayers();
     const layers = projects.map((p) => {
       const color = projectLabelColor(p).color; // warna group layanan utama
@@ -103,7 +106,8 @@ export default function MapView({ projects, provinceFilter, point, onPoint, onPr
         iconSize: [44, 44],
         iconAnchor: [22, 22],
       });
-      const m = s.L.marker([p.lat, p.lng], { icon, title: p.name, alt: p.name });
+      const title = getDisplayTitle(p, allProjects);
+      const m = s.L.marker([p.lat, p.lng], { icon, title, alt: title });
       m.on("click", () => latest.current.onPoint({ title: placeShort(p), lat: p.lat, lng: p.lng }));
       return m;
     });

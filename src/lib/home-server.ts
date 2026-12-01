@@ -1,5 +1,6 @@
 import { GROUPS } from "@/config/services";
-import { displayName, placeShort, realPhotos } from "./display";
+import { placeShort, realPhotos } from "./display";
+import { getDisplayTitle } from "./display-title";
 import { matchesService } from "./filters";
 import { getPublished, getServiceCounts, type PublishedRow } from "./published-server";
 import { projectLabelColor } from "./service-display";
@@ -39,11 +40,11 @@ export async function fetchHomeSummary(): Promise<HomeSummary> {
   const covers: HomeSummary["covers"] = {};
   for (const g of GROUPS) {
     const hit = withPhoto.find((r) => matchesService(r, g.slug));
-    covers[g.slug] = hit ? { url: realPhotos(hit)[0], slug: hit.slug, name: hit.name } : undefined;
+    covers[g.slug] = hit ? { url: realPhotos(hit)[0], slug: hit.slug, name: getDisplayTitle(hit, rows ?? []) } : undefined;
   }
   const latest = withPhoto.slice(0, 3).map((r) => ({
     slug: r.slug,
-    name: displayName(r),
+    name: getDisplayTitle(r, rows ?? []),
     city: placeShort(r),
     label: projectLabelColor({ services: r.services, category: r.category as never }).label,
     photo: realPhotos(r)[0],

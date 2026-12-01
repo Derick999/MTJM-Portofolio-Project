@@ -27,7 +27,9 @@ function PhotoSide({ group, cover, fallback }: { group: GroupInfo; cover: GroupC
       <div className={frame}>
         <Image src={cover.url} alt={cover.name} fill sizes={SIZES} className="object-cover" />
         <Link href={`/proyek?p=${cover.slug}`} className="absolute inset-0 flex items-end p-3" aria-label={`Lihat proyek ${cover.name}`}>
-          <span className="max-w-full truncate rounded-full bg-navy/75 px-3 py-1 text-xs font-medium text-white">{cover.name}</span>
+          <span className="max-w-full rounded-2xl bg-navy/75 px-3 py-1 text-xs font-medium text-white">
+            <span className="line-clamp-2">{cover.name}</span>
+          </span>
         </Link>
       </div>
     );
