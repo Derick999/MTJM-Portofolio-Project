@@ -3,8 +3,10 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { GROUPS, GROUP_MAP, SERVICE_MAP, groupOf, isGroup, isService, resolveModel, servicesOf } from "@/config/services";
+import { GROUPS, groupOf, isGroup, isService, resolveModel, servicesOf } from "@/config/services";
 import { SITE } from "@/config/site";
+import { useI18n } from "@/i18n/client";
+import { LANG_PARAM } from "@/i18n";
 import { mainSiteHref } from "@/lib/links";
 import { matchesTitle } from "@/lib/display-title";
 import { filterOptions, filterProjects, serviceCounts, sortProjects, EMPTY_FILTERS } from "@/lib/filters";
@@ -16,13 +18,15 @@ import { ProjectDetail } from "@/components/ProjectDetail";
 import { ProjectList } from "@/components/ProjectList";
 import { projectsAtPoint, type MapPoint } from "@/components/MapView";
 
-const MapView = dynamic(() => import("@/components/MapView"), {
-  ssr: false,
-  loading: () => <div className="skeleton h-full w-full" role="status" aria-label="Memuat peta" />,
-});
+function MapLoading() {
+  const { t } = useI18n();
+  return <div className="skeleton h-full w-full" role="status" aria-label={t("map.loading")} />;
+}
+
+const MapView = dynamic(() => import("@/components/MapView"), { ssr: false, loading: MapLoading });
 
 type View = "peta" | "3d" | "daftar";
-const VIEW_LABEL: Record<View, string> = { peta: "Peta", "3d": "3D", daftar: "Daftar" };
+const VIEW_LABEL = { peta: "view.map", "3d": "view.model", daftar: "view.list" } as const;
 const isView = (v: string | undefined): v is View => v === "peta" || v === "3d" || v === "daftar";
 
 const box = "h-[340px] sm:h-[420px] lg:h-[460px]";
@@ -44,6 +48,7 @@ export interface SearchParams {
  */
 export function ProjectSearch({ initialProjects, initial }: { initialProjects: Project[] | null; initial: SearchParams }) {
   const { projects, error } = usePublicProjects(initialProjects);
+  const { lang, t, href } = useI18n();
   const [layanan, setLayanan] = useState(isService(initial.layanan) || isGroup(initial.layanan) ? initial.layanan! : "");
   const [provinsi, setProvinsi] = useState(initial.provinsi ?? "");
   const [kota, setKota] = useState(initial.kota ?? "");
@@ -74,7 +79,11 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
   const views: View[] = model ? ["peta", "3d", "daftar"] : ["peta", "daftar"];
   const activeView: View = views.includes(view) ? view : "peta";
   const anyFilter = Boolean(layanan || provinsi || kota || tahun || q.trim());
-  const info = isService(layanan) ? SERVICE_MAP[layanan] : isGroup(layanan) ? GROUP_MAP[layanan] : null;
+  const info = isService(layanan)
+    ? { label: t(`service.${layanan}.label`), blurb: t(`service.${layanan}.blurb`) }
+    : isGroup(layanan)
+      ? { label: t(`group.${layanan}.label`), blurb: t(`group.${layanan}.blurb`) }
+      : null;
   const accent = layanan ? groupOf(layanan)?.color : undefined;
   const showLeft = Boolean(model) || !layanan; // 3D (layanan bermodel) atau chip group (semua)
   const legendGroups = GROUPS.filter((g) => (counts.get(g.slug) ?? 0) > 0);
@@ -82,6 +91,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
   // Semua filter ke URL, supaya bisa dibagikan.
   useEffect(() => {
     const u = new URLSearchParams();
+    if (lang === "en") u.set(LANG_PARAM, lang);
     if (layanan) u.set("layanan", layanan);
     if (provinsi) u.set("provinsi", provinsi);
     if (kota) u.set("kota", kota);
@@ -91,7 +101,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
     if (selected) u.set("p", selected.slug);
     const s = u.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${s ? `?${s}` : ""}`);
-  }, [layanan, provinsi, kota, tahun, q, activeView, selected]);
+  }, [lang, layanan, provinsi, kota, tahun, q, activeView, selected]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("mtjm:detail", { detail: selected !== null }));
@@ -131,7 +141,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
   /** Klik provinsi di peta: jadikan filter provinsi (klik lagi membatalkan). */
   const pickProvince = (names: string[]) => {
     const target = names.find((n) => scoped.some((p) => p.province === n));
-    if (!target) return setNotice(`Belum ada proyek untuk pilihan ini di ${names[0]}.`);
+    if (!target) return setNotice(t("map.noProjects", { province: names[0] }));
     clearPick();
     setKota("");
     setProvinsi(provinsi === target ? "" : target);
@@ -159,22 +169,22 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold sm:text-4xl">Cari Proyek</h1>
-          <p className="mt-1 text-sm text-muted">{SITE.searchPage.note}</p>
-          <a href={mainSiteHref("proyek")} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs font-semibold text-accent underline underline-offset-2 hover:text-navy">
-            {SITE.searchPage.moreLabel} <span aria-hidden className="ml-1">&#8599;</span>
+          <h1 className="text-3xl font-bold sm:text-4xl">{t("search.title")}</h1>
+          <p className="mt-1 text-sm text-muted">{t("search.note")}</p>
+          <a href={mainSiteHref("proyek", lang)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs font-semibold text-accent underline underline-offset-2 hover:text-navy">
+            {t("search.more")} <span aria-hidden className="ml-1">&#8599;</span>
           </a>
         </div>
-        <Link href="/#layanan" className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2 hover:text-navy">
-          Semua layanan
+        <Link href={href("/#layanan")} className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2 hover:text-navy">
+          {t("search.allServicesLink")}
         </Link>
       </div>
 
       {/* filter */}
-      <form className="mt-4 rounded-2xl border border-line bg-surface p-3 shadow-sm" aria-label="Filter proyek" onSubmit={(e) => e.preventDefault()}>
+      <form className="mt-4 rounded-2xl border border-line bg-surface p-3 shadow-sm" aria-label={t("filter.form")} onSubmit={(e) => e.preventDefault()}>
         <div className="flex gap-2">
           <label className="min-w-0 flex-1 text-xs text-muted">
-            Cari
+            {t("filter.search")}
             <input
               type="search"
               value={q}
@@ -182,7 +192,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
                 setQ(e.target.value);
                 clearPick();
               }}
-              placeholder={SITE.showClientNames ? "Nama proyek atau klien" : "Nama proyek"}
+              placeholder={t(SITE.showClientNames ? "filter.searchPlaceholder" : "filter.searchPlaceholderName")}
               className={`${selectCls} mt-0.5 text-base`}
             />
           </label>
@@ -194,23 +204,23 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
               onClick={() => setFiltersOpen((v) => !v)}
               className="btn btn-outline !px-4"
             >
-              Filter
+              {t("filter.toggle")}
             </button>
           </div>
         </div>
         <div id="filter-lanjut" className={`mt-2 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[1.4fr_1fr_1fr_0.8fr_auto] ${filtersOpen ? "grid" : "hidden lg:grid"}`}>
           <label className="col-span-2 text-xs text-muted sm:col-span-3 lg:col-span-1">
-            Layanan
+            {t("filter.service")}
             <select className={selectCls} value={layanan} onChange={(e) => chooseLayanan(e.target.value)}>
-              <option value="">Semua layanan</option>
+              <option value="">{t("filter.allServices")}</option>
               {GROUPS.map((g) => (
-                <optgroup key={g.slug} label={g.label}>
+                <optgroup key={g.slug} label={t(`group.${g.slug}.label`)}>
                   <option value={g.slug} disabled={(counts.get(g.slug) ?? 0) === 0}>
-                    Semua {g.label}
+                    {t("filter.allOfGroup", { group: t(`group.${g.slug}.label`) })}
                   </option>
                   {servicesOf(g.slug).map((s) => (
                     <option key={s.slug} value={s.slug} disabled={(counts.get(s.slug) ?? 0) === 0}>
-                      {s.label}
+                      {t(`service.${s.slug}.label`)}
                     </option>
                   ))}
                 </optgroup>
@@ -218,7 +228,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
             </select>
           </label>
           <label className="text-xs text-muted">
-            Provinsi
+            {t("filter.province")}
             <select
               className={selectCls}
               value={provinsi}
@@ -228,23 +238,23 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
                 clearPick();
               }}
             >
-              <option value="">Semua provinsi</option>
+              <option value="">{t("filter.allProvinces")}</option>
               {opts.provinces.map((p) => (
                 <option key={p}>{p}</option>
               ))}
             </select>
           </label>
           <label className="text-xs text-muted">
-            Kota / Kabupaten
+            {t("filter.city")}
             <select className={selectCls} value={kota} disabled={!provinsi} onChange={(e) => (setKota(e.target.value), clearPick())}>
-              <option value="">{provinsi ? "Semua kota" : "Pilih provinsi dulu"}</option>
+              <option value="">{t(provinsi ? "filter.allCities" : "filter.pickProvince")}</option>
               {provinsi && opts.cities.map((c) => <option key={c}>{c}</option>)}
             </select>
           </label>
           <label className="text-xs text-muted">
-            Tahun
+            {t("filter.year")}
             <select className={selectCls} value={tahun} onChange={(e) => (setTahun(e.target.value), clearPick())}>
-              <option value="">Semua tahun</option>
+              <option value="">{t("filter.allYears")}</option>
               {opts.years.map((y) => (
                 <option key={y}>{y}</option>
               ))}
@@ -252,14 +262,14 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
           </label>
           <div className="col-span-2 flex items-end justify-end gap-2 sm:col-span-3 lg:col-span-1">
             <button type="button" disabled={!anyFilter} onClick={reset} className="btn btn-outline !px-4 !py-2 disabled:opacity-40">
-              Reset
+              {t("filter.reset")}
             </button>
           </div>
         </div>
       </form>
 
       {/* tab HP */}
-      <div role="tablist" aria-label="Tampilan hasil" onKeyDown={onTabKey} className="mt-4 flex gap-2 lg:hidden">
+      <div role="tablist" aria-label={t("view.label")} onKeyDown={onTabKey} className="mt-4 flex gap-2 lg:hidden">
         {views.map((v) => (
           <button
             key={v}
@@ -273,7 +283,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
               activeView === v ? "border-accent bg-accent text-white" : "border-line bg-surface text-muted hover:border-accent hover:text-accent"
             }`}
           >
-            {VIEW_LABEL[v]}
+            {t(VIEW_LABEL[v])}
           </button>
         ))}
       </div>
@@ -281,7 +291,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
       <div className={`mt-4 grid gap-4 ${showLeft ? "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" : ""}`}>
         {/* kiri: 3D layanan terpilih, atau chip group bila semua layanan */}
         {showLeft && (
-          <section id="panel-3d" aria-label={model ? "Ilustrasi 3D" : "Pilih kelompok layanan"} className={`${model ? show("3d") : "hidden lg:block"} rounded-2xl border border-line bg-surface p-3 shadow-sm sm:p-4`}>
+          <section id="panel-3d" aria-label={t(model ? "panel.model" : "panel.pickGroup")} className={`${model ? show("3d") : "hidden lg:block"} rounded-2xl border border-line bg-surface p-3 shadow-sm sm:p-4`}>
             {model ? (
               <>
                 <h2 className="text-xl font-bold" style={{ color: accent }}>
@@ -294,8 +304,8 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
               </>
             ) : (
               <>
-                <h2 className="text-lg font-bold">Pilih kelompok layanan</h2>
-                <p className="mb-3 mt-0.5 text-sm text-muted">Pilih salah satu untuk melihat ilustrasi 3D dan menyaring proyek.</p>
+                <h2 className="text-lg font-bold">{t("panel.pickGroup")}</h2>
+                <p className="mb-3 mt-0.5 text-sm text-muted">{t("panel.pickGroupHint")}</p>
                 <ul className="flex flex-wrap gap-2">
                   {GROUPS.map((g) => {
                     const n = counts.get(g.slug) ?? 0;
@@ -308,7 +318,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
                           className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold hover:border-accent disabled:opacity-50"
                         >
                           <span className="h-3 w-3 rounded-full" style={{ background: g.color }} aria-hidden />
-                          {g.label}
+                          {t(`group.${g.slug}.label`)}
                         </button>
                       </li>
                     );
@@ -320,9 +330,9 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
         )}
 
         {/* kanan: peta */}
-        <section id="panel-peta" aria-label="Peta lokasi proyek" className={`${show("peta")} min-w-0`}>
+        <section id="panel-peta" aria-label={t("map.section")} className={`${show("peta")} min-w-0`}>
           {legendGroups.length > 0 && (
-            <ul className="mb-2 flex flex-wrap gap-x-3" aria-label="Legenda warna titik peta">
+            <ul className="mb-2 flex flex-wrap gap-x-3" aria-label={t("map.legend")}>
               {legendGroups.map((g) => (
                 <li key={g.slug}>
                   <button
@@ -332,7 +342,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
                     className="inline-flex min-h-11 items-center gap-2 text-sm font-medium hover:text-accent"
                   >
                     <span className="h-3.5 w-3.5 rounded-full border border-white shadow-[0_0_0_1px_rgb(20_20_74/0.35)]" style={{ background: g.color }} aria-hidden />
-                    {g.label}
+                    {t(`group.${g.slug}.label`)}
                   </button>
                 </li>
               ))}
@@ -353,7 +363,7 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
                   {point.title}
                 </p>
                 <button type="button" onClick={() => setPoint(null)} className="inline-flex min-h-11 items-center text-xs font-semibold text-accent underline underline-offset-2">
-                  Tutup
+                  {t("common.close")}
                 </button>
               </div>
               <ProjectList projects={pointList} allProjects={all} onSelect={setSelected} />
@@ -363,22 +373,22 @@ export function ProjectSearch({ initialProjects, initial }: { initialProjects: P
       </div>
 
       {/* daftar proyek */}
-      <section id="panel-daftar" aria-label="Daftar proyek" className={`${show("daftar")} mt-6`}>
+      <section id="panel-daftar" aria-label={t("list.title")} className={`${show("daftar")} mt-6`}>
         <h2 className="mb-3 text-xl font-bold">
-          Daftar proyek
+          {t("list.title")}
         </h2>
         <ProjectList
           projects={projects ? sorted : null}
           allProjects={all}
           onSelect={setSelected}
-          error={error}
+          error={error ? t("error.load") : null}
           showCategory
           grid
           emptyMessage={
             <>
-              Tidak ada proyek yang cocok dengan pilihan ini.{" "}
+              {t("list.noMatch")}{" "}
               <button type="button" onClick={reset} className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2">
-                Reset filter
+                {t("filter.resetAll")}
               </button>
             </>
           }

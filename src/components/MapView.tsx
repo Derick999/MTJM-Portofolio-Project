@@ -7,6 +7,7 @@ import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import { placeShort } from "@/lib/display";
 import { getDisplayTitle } from "@/lib/display-title";
+import { useI18n } from "@/i18n/client";
 import { projectLabelColor } from "@/lib/service-display";
 import { INDONESIA_BOUNDS } from "@/lib/indonesia";
 import type { Project } from "@/lib/types";
@@ -54,6 +55,7 @@ const POLY_BASE = { color: "#1887cd", weight: 1, fillColor: "#1887cd" };
 
 export default function MapView({ projects, allProjects, provinceFilter, point, onPoint, onProvince, fitToResults, resetKey }: Props) {
   const host = useRef<HTMLDivElement>(null);
+  const { lang, t } = useI18n(); // bahasa tetap selama halaman terbuka (ganti bahasa = muat ulang)
   const state = useRef<{
     L: typeof Leaflet;
     map: Leaflet.Map;
@@ -106,7 +108,7 @@ export default function MapView({ projects, allProjects, provinceFilter, point, 
         iconSize: [44, 44],
         iconAnchor: [22, 22],
       });
-      const title = getDisplayTitle(p, allProjects);
+      const title = getDisplayTitle(p, allProjects, lang);
       const m = s.L.marker([p.lat, p.lng], { icon, title, alt: title });
       m.on("click", () => latest.current.onPoint({ title: placeShort(p), lat: p.lat, lng: p.lng }));
       return m;
@@ -124,7 +126,8 @@ export default function MapView({ projects, allProjects, provinceFilter, point, 
       (window as unknown as { L: typeof L }).L = L;
       await import("leaflet.markercluster");
       if (disposed || !host.current) return;
-      const map = L.map(host.current, { zoomControl: true, minZoom: 3, worldCopyJump: false, scrollWheelZoom: false });
+      const map = L.map(host.current, { zoomControl: false, minZoom: 3, worldCopyJump: false, scrollWheelZoom: false });
+      L.control.zoom({ zoomInTitle: t("map.zoomIn"), zoomOutTitle: t("map.zoomOut") }).addTo(map);
       map.fitBounds(INDONESIA_BOUNDS);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 18,
@@ -219,7 +222,7 @@ export default function MapView({ projects, allProjects, provinceFilter, point, 
       tabIndex={0}
       className="h-full w-full"
       role="application"
-      aria-label="Peta lokasi proyek di Indonesia. Klik titik atau provinsi untuk melihat proyek."
+      aria-label={t("map.label")}
     />
   );
 }

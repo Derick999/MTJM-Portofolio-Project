@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { ProjectSearch, type SearchParams } from "@/components/proyek/ProjectSearch";
 import { SITE } from "@/config/site";
+import { localizeHref } from "@/i18n";
+import { OG_LOCALE, pageAlternates } from "@/i18n/metadata";
+import { getI18n } from "@/i18n/server";
 import { publicText } from "@/lib/display";
 import { getDisplayTitle } from "@/lib/display-title";
 import { fetchProjectsServer } from "@/lib/projects-server";
-
-const pageTitle = "Cari Proyek";
-const pageDescription = `Telusuri proyek ${SITE.name} berdasarkan layanan, lokasi, dan tahun: peta Indonesia, ilustrasi 3D, dan daftar proyek.`;
 
 // Satu pengambilan data per permintaan, dipakai bersama oleh metadata dan halaman.
 const getProjects = cache(fetchProjectsServer);
@@ -17,17 +17,20 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const { p: slug } = await searchParams;
   const projects = slug ? await getProjects() : null;
   const project = projects?.find((x) => x.slug === slug);
-  const title = project ? getDisplayTitle(project, projects!) : pageTitle;
-  const description = project ? publicText(project.description) || pageDescription : pageDescription;
+  const { lang, t } = await getI18n();
+  const pageDescription = t("meta.search.description", { company: SITE.name });
+  const path = project ? `/proyek?p=${project.slug}` : "/proyek";
+  const title = project ? getDisplayTitle(project, projects!, lang) : t("meta.search.title");
+  const description = (project && ((lang === "en" && publicText(project.description_en ?? "")) || publicText(project.description))) || pageDescription;
   return {
     title,
     description,
-    alternates: { canonical: "/proyek" },
+    alternates: pageAlternates(path, lang),
     openGraph: {
       type: "website",
-      locale: "id_ID",
+      locale: OG_LOCALE[lang],
       siteName: SITE.name,
-      url: project ? `/proyek?p=${project.slug}` : "/proyek",
+      url: localizeHref(path, lang),
       title: `${title} | ${SITE.short}`,
       description,
       images: [{ url: "/og.png", width: 1200, height: 630, alt: SITE.name }],

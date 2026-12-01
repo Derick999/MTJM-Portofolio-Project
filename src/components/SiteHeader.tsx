@@ -6,6 +6,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SITE } from "@/config/site";
 import { mainSiteHref } from "@/lib/links";
+import { useI18n } from "@/i18n/client";
+import { LANG_PARAM, LANGS, type Lang } from "@/i18n";
 
 /** Section di beranda yang punya menu sendiri, urut dari atas ke bawah. */
 const HOME_SECTIONS = [
@@ -51,6 +53,34 @@ function useActiveNav(path: string) {
   };
 }
 
+/** Tombol ID | EN. Ganti bahasa memuat ulang halaman yang sama (filter, proyek terbuka, dan #bagian ikut terbawa). */
+function LangSwitch({ path }: { path: string }) {
+  const { lang, t } = useI18n();
+  const change = (e: React.MouseEvent, next: Lang) => {
+    e.preventDefault();
+    const url = new URL(window.location.href);
+    url.searchParams.set(LANG_PARAM, next); // "id" dibersihkan kembali oleh src/proxy.ts setelah disimpan
+    window.location.assign(url);
+  };
+  return (
+    <div role="group" aria-label={t("nav.language")} className="inline-flex shrink-0 overflow-hidden rounded-full border border-navy/30">
+      {LANGS.map((l) => (
+        <a
+          key={l}
+          href={`${path}?${LANG_PARAM}=${l}`}
+          hrefLang={l}
+          lang={l}
+          aria-current={l === lang ? "true" : undefined}
+          onClick={(e) => change(e, l)}
+          className={`grid min-h-11 min-w-11 place-items-center px-2 text-sm font-bold uppercase ${l === lang ? "bg-navy text-white" : "text-navy hover:bg-nav-hover"}`}
+        >
+          {l}
+        </a>
+      ))}
+    </div>
+  );
+}
+
 /** Label dengan ruang untuk versi tebal, supaya lebar menu tidak bergeser saat jadi aktif. */
 function NavLabel({ children }: { children: string }) {
   return (
@@ -65,6 +95,7 @@ function NavLabel({ children }: { children: string }) {
 
 export function SiteHeader() {
   const path = usePathname();
+  const { lang, hasProvider, t, href } = useI18n();
   const isActive = useActiveNav(path);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -124,7 +155,7 @@ export function SiteHeader() {
     `inline-flex min-h-11 items-center rounded-full px-4 text-sm text-navy transition-colors hover:bg-nav-hover ${
       active ? "bg-nav-active font-bold hover:bg-nav-active" : "font-medium"
     }`;
-  const mainHref = mainSiteHref("nav");
+  const mainHref = mainSiteHref("nav", lang);
 
   return (
     <header
@@ -135,28 +166,35 @@ export function SiteHeader() {
         className={`mx-auto flex max-w-7xl items-center justify-between gap-3 transition-[height] motion-reduce:transition-none ${short ? "h-12" : scrolled ? "h-14" : "h-16"}`}
         style={{ paddingLeft: "max(1rem, env(safe-area-inset-left))", paddingRight: "max(1rem, env(safe-area-inset-right))" }}
       >
-        <Link href="/" className="inline-flex min-h-11 shrink-0 items-center rounded-md" aria-label={`${SITE.short} - beranda`}>
+        <Link href={href("/")} className="inline-flex min-h-11 shrink-0 items-center rounded-md" aria-label={t("nav.logoLabel", { company: SITE.short })}>
           <Image src={SITE.logo.src} alt={SITE.name} width={SITE.logo.width} height={SITE.logo.height} quality={90} priority sizes="132px" className={`w-auto transition-[height] motion-reduce:transition-none ${short ? "h-7" : scrolled ? "h-9" : "h-10"}`} />
         </Link>
 
-        <nav aria-label="Menu utama" className="hidden items-center gap-1 lg:flex">
+        <nav aria-label={t("nav.main")} className="hidden items-center gap-1 lg:flex">
           {SITE.nav.map((n) => (
-            <Link key={n.href} href={n.href} aria-current={isActive(n.href) ? "page" : undefined} className={linkCls(isActive(n.href))}>
-              <NavLabel>{n.label}</NavLabel>
+            <Link key={n.href} href={href(n.href)} aria-current={isActive(n.href) ? "page" : undefined} className={linkCls(isActive(n.href))}>
+              <NavLabel>{t(`nav.${n.key}`)}</NavLabel>
             </Link>
           ))}
           {/* dibungkus: kelas .btn (display:inline-flex) mengalahkan utilitas hidden */}
+          {hasProvider && (
+            <div className="ml-2">
+              <LangSwitch path={path} />
+            </div>
+          )}
           <div className="ml-2">
             <a href={mainHref} target="_blank" rel="noopener noreferrer" className="btn btn-navy-outline min-h-11">
-              {SITE.mainSiteButton} <span aria-hidden>&#8599;</span>
+              {t("common.mainSite")} <span aria-hidden>&#8599;</span>
             </a>
           </div>
         </nav>
 
+        <div className="flex items-center gap-2 lg:hidden">
+          {hasProvider && <LangSwitch path={path} />}
         <button
           type="button"
           className="grid h-11 w-11 place-items-center rounded-full border border-navy/30 hover:bg-nav-hover lg:hidden"
-          aria-label={menuOpen ? "Tutup menu" : "Buka menu"}
+          aria-label={t(menuOpen ? "nav.closeMenu" : "nav.open")}
           aria-expanded={menuOpen}
           aria-controls="menu-mobile"
           onClick={() => setMenuOpen((v) => !v)}
@@ -167,12 +205,13 @@ export function SiteHeader() {
             <span className={`absolute left-0 h-0.5 w-5 rounded bg-navy transition ${menuOpen ? "top-1.5 -rotate-45" : "top-3"}`} />
           </span>
         </button>
+        </div>
       </div>
 
       {menuOpen && (
         <nav
           id="menu-mobile"
-          aria-label="Menu utama (HP)"
+          aria-label={t("nav.mobile")}
           className="max-h-[calc(100dvh-var(--header-h,4rem))] overflow-y-auto border-t border-line bg-white pb-4 pt-2 lg:hidden"
           style={{ paddingLeft: "max(1rem, env(safe-area-inset-left))", paddingRight: "max(1rem, env(safe-area-inset-right))" }}
         >
@@ -182,19 +221,19 @@ export function SiteHeader() {
               return (
                 <li key={n.href}>
                   <Link
-                    href={n.href}
+                    href={href(n.href)}
                     aria-current={active ? "page" : undefined}
                     onClick={() => setMenuOpen(false)}
                     className={`flex min-h-11 w-full items-center rounded-full px-4 py-2 text-base text-navy hover:bg-nav-hover ${active ? "bg-nav-active font-bold hover:bg-nav-active" : "font-medium"}`}
                   >
-                    {n.label}
+                    {t(`nav.${n.key}`)}
                   </Link>
                 </li>
               );
             })}
           </ul>
           <a href={mainHref} target="_blank" rel="noopener noreferrer" className="btn btn-navy-outline mt-3 min-h-11 w-full">
-            {SITE.mainSiteButton} <span aria-hidden>&#8599;</span>
+            {t("common.mainSite")} <span aria-hidden>&#8599;</span>
           </a>
         </nav>
       )}

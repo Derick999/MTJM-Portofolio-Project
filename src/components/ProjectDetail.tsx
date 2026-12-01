@@ -6,6 +6,7 @@ import { getDisplayTitle } from "@/lib/display-title";
 import { projectLabelColor, serviceLabels } from "@/lib/service-display";
 import { SITE } from "@/config/site";
 import { mainSiteHref } from "@/lib/links";
+import { useI18n } from "@/i18n/client";
 import type { Project } from "@/lib/types";
 import { CategoryIcon } from "./CategoryIcon";
 import { ProjectPhoto } from "./ProjectPhoto";
@@ -14,7 +15,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1
 
 /** `allProjects` = seluruh proyek published (untuk membedakan nama kembar). */
 export function ProjectDetail({ project, allProjects, onClose }: { project: Project; allProjects?: Project[]; onClose: () => void }) {
-  const title = getDisplayTitle(project, allProjects ?? [project]);
+  const { lang, hasProvider, t } = useI18n();
+  const title = getDisplayTitle(project, allProjects ?? [project], lang);
   const [idx, setIdx] = useState(0);
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -23,10 +25,13 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
   useEffect(() => {
     onCloseRef.current = onClose;
   });
-  const cat = projectLabelColor(project);
-  const layanan = serviceLabels(project);
+  const cat = projectLabelColor(project, hasProvider ? lang : undefined);
+  const layanan = serviceLabels(project, hasProvider ? lang : undefined);
   const photos = realPhotos(project);
-  const description = publicText(project.description);
+  const descriptionEn = lang === "en" ? publicText(project.description_en ?? "") : "";
+  const description = descriptionEn || publicText(project.description);
+  /** Mode Inggris tanpa deskripsi Inggris: tampil deskripsi Indonesia dengan keterangan. */
+  const onlyIndonesian = lang === "en" && !descriptionEn;
   const scope = publicText(project.scope);
 
   // Focus trap: Tab berputar di dalam dialog; saat ditutup, fokus kembali ke elemen yang membukanya.
@@ -64,11 +69,11 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
   }, []);
 
   const rows: [string, string][] = [
-    ["Owner", SITE.showClientNames ? project.owner : ""],
-    ["Customer", SITE.showClientNames ? project.customer : ""],
-    ["Tahun", String(project.year)],
-    ["Lokasi", placeLabel(project)],
-    [layanan.length > 1 ? "Layanan" : "Layanan", layanan.length ? layanan.join(", ") : cat.label],
+    [t("detail.owner"), SITE.showClientNames ? project.owner : ""],
+    [t("detail.customer"), SITE.showClientNames ? project.customer : ""],
+    [t("detail.year"), String(project.year)],
+    [t("detail.location"), placeLabel(project)],
+    [t("detail.service"), layanan.length ? layanan.join(", ") : cat.label],
   ];
 
   return (
@@ -100,7 +105,7 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
           <button
             ref={closeRef}
             onClick={onClose}
-            aria-label="Tutup detail"
+            aria-label={t("detail.close")}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line text-2xl leading-none hover:border-accent"
           >
             &times;
@@ -111,15 +116,15 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
           {photos.length > 0 && (
             <div>
               <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-surface-2">
-                <ProjectPhoto src={photos[idx] ?? photos[0]} alt={`Foto ${idx + 1} proyek ${title}`} sizes="(max-width: 640px) 100vw, 576px" priority />
+                <ProjectPhoto src={photos[idx] ?? photos[0]} alt={t("detail.photoAlt", { number: idx + 1, name: title })} sizes="(max-width: 640px) 100vw, 576px" priority />
               </div>
               {photos.length > 1 && (
-                <ul className="mt-2 flex gap-2 overflow-x-auto pb-1" aria-label="Pilih foto">
+                <ul className="mt-2 flex gap-2 overflow-x-auto pb-1" aria-label={t("detail.photoPicker")}>
                   {photos.map((src, i) => (
                     <li key={src}>
                       <button
                         onClick={() => setIdx(i)}
-                        aria-label={`Foto ${i + 1}`}
+                        aria-label={t("detail.photo", { number: i + 1 })}
                         aria-current={i === idx}
                         className={`relative block h-14 w-20 overflow-hidden rounded border-2 ${i === idx ? "border-accent" : "border-transparent opacity-70"}`}
                       >
@@ -145,23 +150,24 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
 
           {description && (
             <section>
-              <h3 className="font-display text-lg font-bold text-accent">Keterangan</h3>
-              <p className="whitespace-pre-line text-sm leading-relaxed text-ink/90">{description}</p>
+              <h3 className="font-display text-lg font-bold text-accent">{t("detail.description")}</h3>
+              {onlyIndonesian && <p className="mb-1 text-xs italic text-muted">{t("detail.descriptionIdOnly")}</p>}
+              <p lang={onlyIndonesian ? "id" : undefined} className="whitespace-pre-line text-sm leading-relaxed text-ink/90">{description}</p>
             </section>
           )}
           {scope && (
             <section>
-              <h3 className="font-display text-lg font-bold text-accent">Bagian pekerjaan</h3>
+              <h3 className="font-display text-lg font-bold text-accent">{t("detail.scope")}</h3>
               <p className="whitespace-pre-line text-sm leading-relaxed text-ink/90">{scope}</p>
             </section>
           )}
           <a
-            href={mainSiteHref("proyek")}
+            href={mainSiteHref("proyek", lang)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center text-sm font-semibold text-accent underline-offset-4 hover:underline"
           >
-            {SITE.moreInfoLabel} &rarr;
+            {t("detail.moreInfo")} &rarr;
           </a>
         </div>
       </aside>

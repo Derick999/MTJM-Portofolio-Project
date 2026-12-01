@@ -7,7 +7,10 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { canonicalClient } from "../src/config/client-aliases.ts";
 import { isGenericName } from "../src/config/generic-names.ts";
+import { scopeLabels } from "../src/config/scope-labels.ts";
 import { GROUP_MAP, SERVICES, SERVICE_MAP, type ServiceSlug } from "../src/config/services.ts";
+import { en } from "../src/i18n/en.ts";
+import { id } from "../src/i18n/id.ts";
 import { nameOverride, resolveLocation, type Place } from "./location-rules.ts";
 import { classify, RULES } from "./service-rules.ts";
 
@@ -15,6 +18,7 @@ const SRC = "data/seed/list-project-mtjm.csv";
 const OUT_REPORT = "data/seed/import-report.md";
 const OUT_PREVIEW = "data/seed/import-preview.csv";
 const OUT_SQL = "supabase/seed/004_projects_import.sql";
+const OUT_DESC_SQL = "supabase/seed/005_descriptions_bilingual.sql";
 
 // ---------------------------------------------------------------------------
 // CSV (UTF-8, boleh ada BOM; tanda kutip ganda RFC 4180)
@@ -202,6 +206,9 @@ interface Out {
   review: string[];
   published: boolean;
   description: string;
+  descriptionEn: string;
+  /** Templat lama (Inggris, sebelum dwibahasa): dikenali supaya boleh diganti oleh 005_descriptions_bilingual.sql. */
+  legacyDescription: string;
   adminNote: string;
   category: string;
   genericName: boolean;
@@ -244,7 +251,17 @@ for (const g of byKey.values()) {
 
   const where = place ? (place.city ? `${place.city}, ${place.province}` : place.province) : "";
   const labels = services.slice(0, 3).map((s) => SERVICE_MAP[s].label).join(", ");
-  const description = services.length && place ? `${labels} work ${place.city ? "at" : "in"} ${where} (${first.year})` : "";
+  const legacyDescription = services.length && place ? `${labels} work ${place.city ? "at" : "in"} ${where} (${first.year})` : "";
+  // Templat dwibahasa: "<Lingkup> di <Kota>, <Provinsi> (<Tahun>)" / "<Scope> at <City>, <Province> (<Year>)".
+  // Lingkup = semua label dari src/config/scope-labels.ts yang cocok; bila tidak ada, nama layanan utama.
+  const template = (lang: "id" | "en") => {
+    const found = scopeLabels(scopes.join("; "), lang);
+    const listed = found.length > 2 ? `${found.slice(0, -1).join(", ")} & ${found.at(-1)}` : found.join(" & ");
+    const what = listed ? listed : services.length ? (lang === "id" ? id : en)[`service.${services[0]}.label`] : "";
+    if (!what || !place) return "";
+    const at = lang === "id" ? "di" : place.city ? "at" : "in";
+    return `${what} ${at} ${where} (${first.year})`;
+  };
 
   const notes: string[] = [];
   if (ask) notes.push("Tanya MTJM: objek dan layanan proyek belum jelas dari data sumber.");
@@ -276,7 +293,9 @@ for (const g of byKey.values()) {
     services,
     review,
     published,
-    description,
+    description: template("id"),
+    descriptionEn: template("en"),
+    legacyDescription,
     adminNote: notes.join(" "),
     // kolom category (lama, NOT NULL + CHECK) diisi dari layanan primer; draft tanpa layanan memakai nilai netral
     category: services.length ? SERVICE_MAP[services[0]].legacyCategory : "industrial-maintenance",
@@ -290,7 +309,7 @@ for (const g of byKey.values()) {
 // ---------------------------------------------------------------------------
 const cols = [
   "source_key", "source_rows", "slug", "name", "scope_raw", "location_raw", "city", "province", "lat", "lng", "location_precision", "location_note",
-  "owner", "customer", "year", "primary_group", "primary_service", "services", "services_labels", "category", "needs_review", "review_reasons", "admin_note", "status", "description",
+  "owner", "customer", "year", "primary_group", "primary_service", "services", "services_labels", "category", "needs_review", "review_reasons", "admin_note", "status", "description", "description_en",
 ] as const;
 const previewRows = projects.map((p) => {
   const primary = p.services[0];
@@ -320,6 +339,7 @@ const previewRows = projects.map((p) => {
     admin_note: p.adminNote,
     status: p.published ? "published" : "draft",
     description: p.description,
+    description_en: p.descriptionEn,
   };
 });
 writeFileSync(OUT_PREVIEW, "﻿" + [cols.join(","), ...previewRows.map((r) => cols.map((c) => csvCell(r[c])).join(","))].join("\r\n") + "\r\n");
@@ -333,7 +353,7 @@ const tuple = (p: Out) => {
   const pl = p.place!;
   return `(${[
     sql(p.slug), sql(p.category), sql(p.name), sql(p.owner || p.customer), sql(p.owner), sql(p.customer), p.year, sql(pl.province), sql(pl.city), pl.lat, pl.lng,
-    sql(pl.precision), sql(p.description), sql(p.scopes.join("; ")), sql(p.published ? "published" : "draft"), sql(p.adminNote),
+    sql(pl.precision), sql(p.description), sql(p.descriptionEn), sql(p.scopes.join("; ")), sql(p.published ? "published" : "draft"), sql(p.adminNote),
     `'{${p.services.join(",")}}'::text[]`, sql(p.sourceKey), `'{${p.sourceRows.join(",")}}'::int[]`,
   ].join(", ")})`;
 };
@@ -347,6 +367,40 @@ const values = importable
 const mapping = SERVICES.map((s) => `--      (${sql(s.slug)}, ${sql(GROUP_MAP[s.group].label)})`).join(",\n");
 
 mkdirSync("supabase/seed", { recursive: true });
+
+// ---------------------------------------------------------------------------
+// supabase/seed/005_descriptions_bilingual.sql: perbarui deskripsi proyek yang SUDAH ada di database
+// ---------------------------------------------------------------------------
+const described = importable.filter((p) => p.description);
+const descValues = described
+  .map((p) => `  (${sql(p.sourceKey)}, ${sql(p.legacyDescription)}, ${sql(p.description)}, ${sql(p.descriptionEn)})`)
+  .join(",\n");
+writeFileSync(
+  OUT_DESC_SQL,
+  `-- Deskripsi dwibahasa untuk proyek hasil impor CSV (dibuat otomatis oleh scripts/import-projects.ts; jangan diedit tangan).
+-- ${described.length} proyek. Jalankan SETELAH supabase/migrations/005_description_en.sql.
+--
+-- AMAN: baris hanya diubah bila description masih kosong atau masih persis hasil templat (lama atau baru). Deskripsi yang sudah
+-- diedit admin tidak disentuh (description_en proyek itu juga dibiarkan). description_en yang sudah terisi tidak pernah ditimpa.
+-- Idempotent: dijalankan kedua kali tidak mengubah baris apa pun.
+
+update public.projects p set
+  description = v.new_id,
+  description_en = coalesce(nullif(p.description_en, ''), v.new_en)
+from (values
+${descValues}
+) v(source_key, old_template, new_id, new_en)
+where p.source_key = v.source_key
+  and p.description in ('', v.old_template, v.new_id)
+  and (p.description <> v.new_id or coalesce(p.description_en, '') = '');
+
+-- CARA VERIFIKASI
+--   select count(*) filter (where description_en is not null and description_en <> '') as sudah_inggris, count(*) as total
+--   from public.projects where source_key like 'csv-%';
+--   Proyek yang tidak diubah karena deskripsinya diedit admin:
+--   select slug, description from public.projects where source_key like 'csv-%' and coalesce(description_en, '') = '';
+`,
+);
 writeFileSync(
   OUT_SQL,
   `-- Impor proyek dari data/seed/list-project-mtjm.csv (dibuat otomatis oleh scripts/import-projects.ts; jangan diedit tangan).
@@ -359,7 +413,9 @@ writeFileSync(
 --   4. supabase/migrations/003_categories.sql
 --   5. supabase/migrations/004_services.sql   (kolom services)
 --   6. supabase/migrations/004a_project_import_columns.sql   (kolom owner, customer, location_precision, source_key, source_rows)
---   7. file ini (supabase/seed/004_projects_import.sql)
+--   7. supabase/migrations/005_description_en.sql   (kolom description_en; WAJIB sebelum file ini)
+--   8. file ini (supabase/seed/004_projects_import.sql)
+--   9. supabase/seed/005_descriptions_bilingual.sql   (hanya perlu bila proyek sudah pernah diimpor sebelumnya)
 -- JANGAN jalankan supabase/seed_categories.sql bersama file ini: isinya proyek yang sama (diganti oleh impor ini).
 --
 -- CARA MENGULANG: aman dijalankan berulang. Baris dikenali lewat source_key (unik). Bila sudah ada, HANYA field yang berasal
@@ -368,7 +424,7 @@ writeFileSync(
 -- Untuk mengubah data hasil impor: ubah CSV/aturan lalu jalankan ulang "npm run import:projects", lalu jalankan file ini lagi.
 ${skipped.length ? `--\n-- TIDAK DIMASUKKAN (lokasi belum bisa dipetakan): ${skipped.map((p) => `${p.name} (baris ${p.sourceRows.join(", ")})`).join("; ")}\n` : ""}
 insert into public.projects
-  (slug, category, name, client, owner, customer, year, province, city, lat, lng, location_precision, description, scope, status_data, admin_note, services, source_key, source_rows)
+  (slug, category, name, client, owner, customer, year, province, city, lat, lng, location_precision, description, description_en, scope, status_data, admin_note, services, source_key, source_rows)
 values
 ${values}
 on conflict (source_key) do update set

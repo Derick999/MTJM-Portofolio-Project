@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { PhotoManager, type PhotoItem } from "@/components/admin/PhotoManager";
 import { GROUPS, isService, legacyCategoryOf, servicesOf } from "@/config/services";
+import { translator } from "@/i18n";
 import { removeStorageFiles, saveProject, uploadPhoto } from "@/lib/admin";
 import { citiesOf, findCity, PROVINCES } from "@/lib/indonesia";
 import { compressPhoto, MIN_PHOTOS } from "@/lib/photos";
@@ -35,10 +36,13 @@ const EMPTY: ProjectInput = {
   lat: -2.5,
   lng: 118,
   description: "",
+  description_en: "",
   scope: "",
   status_data: "published",
   admin_note: "",
 };
+
+const t = translator("id"); // halaman admin selalu bahasa Indonesia
 
 const field = "mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2.5 text-base";
 
@@ -143,8 +147,8 @@ function Form({ id }: { id: string | null }) {
           >
             <option value="" disabled>Pilih layanan...</option>
             {GROUPS.map((g) => (
-              <optgroup key={g.slug} label={g.label}>
-                {servicesOf(g.slug).map((sv) => <option key={sv.slug} value={sv.slug}>{sv.label}</option>)}
+              <optgroup key={g.slug} label={t(`group.${g.slug}.label`)}>
+                {servicesOf(g.slug).map((sv) => <option key={sv.slug} value={sv.slug}>{t(`service.${sv.slug}.label`)}</option>)}
               </optgroup>
             ))}
           </select>
@@ -177,7 +181,7 @@ function Form({ id }: { id: string | null }) {
         <div className="mt-3 space-y-3">
           {GROUPS.map((g) => (
             <div key={g.slug}>
-              <p className="text-xs font-bold uppercase tracking-wide text-muted">{g.label}</p>
+              <p className="text-xs font-bold uppercase tracking-wide text-muted">{t(`group.${g.slug}.label`)}</p>
               <div className="mt-1 flex flex-wrap gap-x-4">
                 {servicesOf(g.slug).map((sv) => {
                   const isMain = form.services[0] === sv.slug;
@@ -191,7 +195,7 @@ function Form({ id }: { id: string | null }) {
                         disabled={isMain}
                         onChange={(e) => set("services", e.target.checked ? [...form.services, sv.slug] : form.services.filter((x) => x !== sv.slug))}
                       />
-                      {sv.label}
+                      {t(`service.${sv.slug}.label`)}
                     </label>
                   );
                 })}
@@ -237,8 +241,15 @@ function Form({ id }: { id: string | null }) {
 
       <fieldset className="space-y-4">
         <label className="block text-sm">
-          Keterangan proyek
+          Keterangan proyek (bahasa Indonesia)
           <textarea className={field} rows={4} value={form.description} onChange={(e) => set("description", e.target.value)} placeholder="Ceritakan singkat proyek ini: kapasitas, tujuan, hasil." />
+        </label>
+        <label className="block text-sm">
+          Keterangan proyek (bahasa Inggris, opsional)
+          <textarea className={field} lang="en" rows={4} value={form.description_en ?? ""} onChange={(e) => set("description_en", e.target.value)} placeholder="Contoh: Gas engine installation for a 20 MW power plant." />
+          <span className="mt-1 block text-xs text-muted">
+            Tampil saat pengunjung memilih bahasa Inggris. Bila dikosongkan, yang tampil keterangan bahasa Indonesia.
+          </span>
         </label>
         <label className="block text-sm">
           Bagian pekerjaan

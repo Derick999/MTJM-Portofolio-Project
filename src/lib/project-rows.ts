@@ -2,7 +2,9 @@ import { legacyToServices } from "@/config/services";
 import type { Project } from "./types";
 
 /** Bentuk baris tabel projects + foto dari Supabase (select "*, project_photos(url, sort_order)"). */
-export interface ProjectRow extends Omit<Project, "photos" | "owner" | "customer" | "location_precision"> {
+export interface ProjectRow extends Omit<Project, "photos" | "owner" | "customer" | "location_precision" | "description_en"> {
+  // kolom migrasi 005; bisa belum ada atau null
+  description_en?: string | null;
   // kolom hasil migrasi 004a; bisa belum ada bila migrasi belum dijalankan
   owner?: string | null;
   customer?: string | null;
@@ -17,6 +19,7 @@ export function fromRow(r: ProjectRow): Project {
   return {
     ...rest,
     owner: rest.owner ?? "",
+    description_en: rest.description_en ?? "",
     customer: rest.customer ?? "",
     location_precision: rest.location_precision ?? "city",
     // proyek yang belum di-backfill (migrasi 004 belum dijalankan) memakai tebakan dari category lama

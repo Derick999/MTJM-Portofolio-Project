@@ -23,7 +23,10 @@ export interface Project {
   lng: number;
   /** city = kota/kabupaten; city-approx = titik pusat kota (mis. hanya "Jakarta"), city kosong; province = titik provinsi, city kosong. */
   location_precision: LocationPrecision;
+  /** Bahasa Indonesia. */
   description: string;
+  /** Bahasa Inggris (opsional; kolom dari migrasi 005). */
+  description_en?: string;
   scope: string;
   status_data: StatusData;
   admin_note: string;

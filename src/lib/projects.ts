@@ -31,14 +31,15 @@ function fetchPublicOnce(): Promise<Project[]> {
 /** Proyek published. `initial` = data dari server (tanpa permintaan lagi); null/undefined = ambil sendiri di klien. */
 export function usePublicProjects(initial?: Project[] | null) {
   const [projects, setProjects] = useState<Project[] | null>(initial ?? null);
-  const [error, setError] = useState<string | null>(null);
+  /** true bila data gagal dimuat (pesannya: t("error.load")). */
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     if (initial) return;
     let alive = true;
     fetchPublicOnce()
       .then((all) => alive && setProjects(all))
-      .catch(() => alive && setError("Data proyek gagal dimuat. Coba muat ulang halaman."));
+      .catch(() => alive && setError(true));
     return () => {
       alive = false;
     };

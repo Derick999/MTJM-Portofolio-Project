@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { SITE } from "@/config/site";
+import { useI18n } from "@/i18n/client";
 
 /** Tombol kembali ke atas: muncul setelah menggulir sekitar 600 px, di pojok kanan bawah (menghormati safe-area). */
 export function BackToTop() {
   const [show, setShow] = useState(false);
   const path = usePathname();
+  const { t } = useI18n();
 
   useEffect(() => {
     const onScroll = () => setShow(window.scrollY > 600);
@@ -20,8 +21,8 @@ export function BackToTop() {
   return (
     <button
       type="button"
-      aria-label={SITE.backToTop}
-      title={SITE.backToTop}
+      aria-label={t("common.backToTop")}
+      title={t("common.backToTop")}
       onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
       className="fixed z-20 grid h-11 w-11 place-items-center rounded-full border border-line bg-white/95 text-navy shadow-lg hover:border-accent hover:text-accent"
       style={{ right: "max(1rem, env(safe-area-inset-right))", bottom: "max(1rem, env(safe-area-inset-bottom))" }}

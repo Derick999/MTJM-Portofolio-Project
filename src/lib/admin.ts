@@ -65,16 +65,23 @@ export async function uploadPhoto(file: File, folder: string): Promise<string> {
 /** Simpan proyek (baru atau ubah) beserta urutan foto. `photoUrls` sudah berupa URL final. */
 export async function saveProject(id: string | null, input: ProjectInput, photoUrls: string[]): Promise<string> {
   const sb = getSupabase()!;
+  // TODO terjemahan otomatis: bila description_en kosong, isi dari translateDescription(input.description) (src/lib/translate.ts).
+  const english = input.description_en?.trim() ?? "";
+  // Kolom description_en baru ada setelah migrasi 005. Bila belum ada dan kolom Inggris kosong, simpan tanpa kolom itu.
+  const { error: noColumn } = await sb.from("projects").select("description_en").limit(1);
+  if (noColumn && english) throw new Error("Deskripsi Inggris belum bisa disimpan. Jalankan supabase/migrations/005_description_en.sql di Supabase, lalu coba lagi.");
+  const row: ProjectInput | Omit<ProjectInput, "description_en"> = { ...input, description_en: english };
+  if (noColumn) delete (row as Partial<ProjectInput>).description_en;
   let projectId = id;
   if (projectId) {
-    const { error } = await sb.from("projects").update(input).eq("id", projectId);
+    const { error } = await sb.from("projects").update(row).eq("id", projectId);
     if (error) throw new Error("Data proyek gagal disimpan.");
   } else {
     const base = slugify(`${input.name}-${input.year}`) || "proyek";
     // Slug harus unik: bila bentrok, tambahkan akhiran acak.
     for (let i = 0; i < 4 && !projectId; i++) {
       const slug = i === 0 ? base : `${base}-${Math.random().toString(36).slice(2, 6)}`;
-      const { data, error } = await sb.from("projects").insert({ ...input, slug }).select("id").single();
+      const { data, error } = await sb.from("projects").insert({ ...row, slug }).select("id").single();
       if (!error) projectId = data.id as string;
     }
     if (!projectId) throw new Error("Data proyek gagal disimpan.");

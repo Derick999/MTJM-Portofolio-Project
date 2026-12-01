@@ -1,35 +1,38 @@
 "use client";
 
 import { useId, useState } from "react";
-import { FAQ, FAQ_CONTACT_LABEL, FAQ_MORE_LABEL, FAQ_TITLE } from "@/config/faq";
-import { SITE } from "@/config/site";
+import { FAQ } from "@/config/faq";
+import { useI18n } from "@/i18n/client";
 import { mainSiteHref } from "@/lib/links";
 
 /** FAQ: accordion aksesibel (tombol dengan aria-expanded, satu terbuka pada satu waktu) + data terstruktur FAQPage. */
 export function FaqSection() {
   const base = useId();
   const [open, setOpen] = useState<number | null>(null);
+  const { lang, t } = useI18n();
+  const items = FAQ.map((f) => ({ ...f, q: t(`faq.${f.id}.q`), a: t(`faq.${f.id}.a`) }));
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: FAQ.map((f) => ({
+    inLanguage: lang,
+    mainEntity: items.map((f) => ({
       "@type": "Question",
       name: f.q,
-      acceptedAnswer: { "@type": "Answer", text: `${f.a} ${FAQ_MORE_LABEL}: ${mainSiteHref("faq")}` },
+      acceptedAnswer: { "@type": "Answer", text: `${f.a} ${t("faq.more")}: ${mainSiteHref("faq", lang)}` },
     })),
   };
 
   return (
     <section id="faq" aria-labelledby="judul-faq" className="mx-auto mt-16 max-w-3xl px-4">
       <h2 id="judul-faq" className="text-2xl font-bold sm:text-3xl">
-        {FAQ_TITLE}
+        {t("faq.title")}
       </h2>
       <ul className="mt-5 divide-y divide-line rounded-2xl border border-line bg-surface shadow-sm">
-        {FAQ.map((f, i) => {
+        {items.map((f, i) => {
           const isOpen = open === i;
           return (
-            <li key={f.q}>
+            <li key={f.id}>
               <h3>
                 <button
                   type="button"
@@ -48,12 +51,12 @@ export function FaqSection() {
               <div id={`${base}-a${i}`} role="region" aria-labelledby={`${base}-q${i}`} hidden={!isOpen} className="px-4 pb-4 text-sm leading-relaxed text-muted sm:px-5 sm:text-base">
                 <p>{f.a}</p>
                 {f.contact && (
-                  <a href={mainSiteHref("faq", SITE.contactUrl)} target="_blank" rel="noopener noreferrer" className="mr-4 mt-2 inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2 hover:text-navy">
-                    {FAQ_CONTACT_LABEL} <span aria-hidden className="ml-1">&#8599;</span>
+                  <a href={mainSiteHref("faq", lang, "contact")} target="_blank" rel="noopener noreferrer" className="mr-4 mt-2 inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2 hover:text-navy">
+                    {t("faq.contact")} <span aria-hidden className="ml-1">&#8599;</span>
                   </a>
                 )}
-                <a href={mainSiteHref("faq")} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2 hover:text-navy">
-                  {FAQ_MORE_LABEL} <span aria-hidden className="ml-1">&#8599;</span>
+                <a href={mainSiteHref("faq", lang)} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2 hover:text-navy">
+                  {t("faq.more")} <span aria-hidden className="ml-1">&#8599;</span>
                 </a>
               </div>
             </li>

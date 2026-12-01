@@ -1,4 +1,5 @@
 import { scopeLabel } from "@/config/scope-labels";
+import type { Lang } from "@/i18n";
 import { displayName, placeShort } from "./display";
 import type { Project } from "./types";
 
@@ -23,7 +24,7 @@ const groupBy = <T,>(items: T[], key: (item: T) => string): T[][] => {
   return [...out.values()];
 };
 
-function buildTitles(all: readonly TitleSource[]): Map<string, string> {
+function buildTitles(all: readonly TitleSource[], lang: Lang): Map<string, string> {
   const published = all.filter((p) => p.status_data !== "draft");
   const titles = new Map<string, string>();
 
@@ -31,7 +32,7 @@ function buildTitles(all: readonly TitleSource[]): Map<string, string> {
     if (twins.length < 2) continue;
     // Tahap demi tahap; tahap berikutnya hanya untuk judul yang masih kembar.
     let items = twins.map((p) => {
-      const label = scopeLabel(p.scope);
+      const label = scopeLabel(p.scope, lang);
       const base = label ? `${displayName(p)} · ${label}` : displayName(p);
       return { p, base, extra: label ? [] : [String(p.year)] };
     });
@@ -56,16 +57,17 @@ function buildTitles(all: readonly TitleSource[]): Map<string, string> {
 }
 
 // Dihitung sekali per daftar proyek (daftar, peta, dan drawer memakai array yang sama).
-const cache = new WeakMap<readonly TitleSource[], Map<string, string>>();
+const cache = new WeakMap<readonly TitleSource[], Partial<Record<Lang, Map<string, string>>>>();
 
 /**
  * Judul proyek yang tampil ke pengunjung. Dihitung saat tampil; kolom `name` tidak pernah diubah (halaman admin memakainya apa adanya).
  * `allProjects` harus SELURUH proyek published (bukan hasil filter), supaya judul tidak berubah saat difilter.
  * Nama yang muncul lebih dari sekali diberi pembeda: " · <lingkup>", lalu "(tahun)", lalu "(tahun, kota)".
  */
-export function getDisplayTitle(project: TitleSource, allProjects: readonly TitleSource[]): string {
-  let titles = cache.get(allProjects);
-  if (!titles) cache.set(allProjects, (titles = buildTitles(allProjects)));
+export function getDisplayTitle(project: TitleSource, allProjects: readonly TitleSource[], lang: Lang = "id"): string {
+  let perLang = cache.get(allProjects);
+  if (!perLang) cache.set(allProjects, (perLang = {}));
+  const titles = (perLang[lang] ??= buildTitles(allProjects, lang));
   return titles.get(project.slug) ?? displayName(project);
 }
 
@@ -76,10 +78,10 @@ const loose = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** Pencarian teks pada nama asli ATAU judul tampilan (tanda "·" dan kurung boleh tidak diketik). */
+/** Pencarian teks pada nama asli ATAU judul tampilan (bahasa mana pun; tanda "·" dan kurung boleh tidak diketik). */
 export function matchesTitle(project: TitleSource, allProjects: readonly TitleSource[], query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
   if (project.name.toLowerCase().includes(needle)) return true;
-  return loose(getDisplayTitle(project, allProjects)).includes(loose(needle));
+  return (["id", "en"] as const).some((lang) => loose(getDisplayTitle(project, allProjects, lang)).includes(loose(needle)));
 }
