@@ -22,7 +22,9 @@ function ProjectTable({ onSignOut }: { onSignOut: () => void }) {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("saved")) {
       setToast({ ok: true, text: "Proyek berhasil disimpan dan sudah tampil di website." });
-      window.history.replaceState(null, "", "/admin");
+      const url = new URL(window.location.href);
+      url.searchParams.delete("saved"); // filter di URL dipertahankan
+      window.history.replaceState(null, "", url.pathname + url.search);
     }
   }, []);
 

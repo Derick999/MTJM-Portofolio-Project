@@ -9,6 +9,7 @@ import { PhotoManager, type PhotoItem } from "@/components/admin/PhotoManager";
 import { GROUPS, isService, legacyCategoryOf, servicesOf } from "@/config/services";
 import { translator } from "@/i18n";
 import { removeStorageFiles, saveProject, uploadPhoto } from "@/lib/admin";
+import { adminListHref } from "@/lib/admin-list-url";
 import { citiesOf, findCity, PROVINCES } from "@/lib/indonesia";
 import { compressPhoto, MIN_PHOTOS } from "@/lib/photos";
 import { fetchProjects } from "@/lib/projects";
@@ -120,7 +121,7 @@ function Form({ id }: { id: string | null }) {
       // Hapus file foto lama yang sudah dibuang dari daftar.
       const dropped = (original?.photos ?? []).filter((u) => !urls.includes(u));
       if (dropped.length) await removeStorageFiles(dropped).catch(() => {});
-      router.push("/admin?saved=1");
+      router.push(adminListHref("saved=1"));
     } catch (err) {
       if (uploaded.length) await removeStorageFiles(uploaded).catch(() => {});
       setMsg({ ok: false, text: err instanceof Error ? err.message : "Gagal menyimpan. Coba lagi." });
@@ -134,7 +135,7 @@ function Form({ id }: { id: string | null }) {
     <form onSubmit={submit} className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-display text-3xl font-bold">{id ? "Edit" : "Tambah"} <span className="text-accent">Proyek</span></h1>
-        <Link href="/admin" className="text-sm text-muted hover:text-ink">&larr; Kembali ke daftar</Link>
+        <Link href={adminListHref()} className="text-sm text-muted hover:text-ink">&larr; Kembali ke daftar</Link>
       </div>
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
@@ -279,7 +280,7 @@ function Form({ id }: { id: string | null }) {
         <button disabled={saving} className="btn btn-primary flex-1 !py-3 text-base disabled:opacity-60 sm:flex-none sm:px-10">
           {saving ? "Menyimpan..." : "Simpan proyek"}
         </button>
-        <Link href="/admin" className="rounded border border-line px-5 py-3 font-semibold">Batal</Link>
+        <Link href={adminListHref()} className="rounded border border-line px-5 py-3 font-semibold">Batal</Link>
       </div>
     </form>
   );

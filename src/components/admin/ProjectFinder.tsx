@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { GROUPS, SERVICES, isService } from "@/config/services";
 import { translator } from "@/i18n";
 import { matchRanges, matchesAll, searchTokens } from "@/lib/admin-search";
+import { readYears, writeYears } from "@/lib/admin-list-url";
 import { placeLabel, realPhotos } from "@/lib/display";
 import type { Project } from "@/lib/types";
+import { YearFilter } from "./YearFilter";
 
 const t = translator("id"); // halaman admin selalu bahasa Indonesia
 const DEBOUNCE_MS = 200;
@@ -69,6 +71,7 @@ export function ProjectFinder({ projects, onDelete, paused }: Props) {
   const [query, setQuery] = useState("");
   const [applied, setApplied] = useState(""); // query setelah debounce
   const [photoFilter, setPhotoFilter] = useState<PhotoFilter>("all");
+  const [years, setYears] = useState<number[]>(readYears); // komponen ini hanya dirender di klien
   /** Proyek yang disorot keyboard. Disimpan per id supaya tidak hilang saat pencarian diubah. */
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -76,6 +79,8 @@ export function ProjectFinder({ projects, onDelete, paused }: Props) {
     const timer = setTimeout(() => setApplied(query), DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [query]);
+
+  useEffect(() => writeYears(years), [years]);
 
   useEffect(() => {
     if (paused) return;
@@ -90,10 +95,19 @@ export function ProjectFinder({ projects, onDelete, paused }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [paused]);
 
-  const rows = useMemo(() => projects.map(describe), [projects]);
+  // Terbaru dulu, lalu nama.
+  const rows = useMemo(
+    () => projects.map(describe).sort((a, b) => b.p.year - a.p.year || a.p.name.localeCompare(b.p.name, "id", { numeric: true })),
+    [projects],
+  );
+  // Tahun yang dipilih tetap ditampilkan walau proyeknya sudah habis, supaya bisa dilepas.
+  const yearOptions = [...new Set([...rows.map((r) => r.p.year), ...years])]
+    .sort((a, b) => b - a)
+    .map((year) => ({ year, count: rows.filter((r) => r.p.year === year).length }));
+  const filtered = Boolean(query || years.length || photoFilter !== "all");
   const search = (q: string) => {
     const tokens = searchTokens(q);
-    return rows.filter((r) => (photoFilter === "all" || (photoFilter === "none") === (r.photos === 0)) && matchesAll(r.fields, tokens));
+    return rows.filter((r) => (!years.length || years.includes(r.p.year)) && (photoFilter === "all" || (photoFilter === "none") === (r.photos === 0)) && matchesAll(r.fields, tokens));
   };
   const tokens = searchTokens(applied);
   const results = search(applied);
@@ -105,6 +119,12 @@ export function ProjectFinder({ projects, onDelete, paused }: Props) {
     setQuery("");
     setApplied("");
     input.current?.focus();
+  };
+
+  const reset = () => {
+    setYears([]);
+    setPhotoFilter("all");
+    clear();
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -165,7 +185,8 @@ export function ProjectFinder({ projects, onDelete, paused }: Props) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Saring menurut foto">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Saring daftar">
+          <YearFilter options={yearOptions} total={rows.length} selected={years} onChange={setYears} />
           {PHOTO_FILTERS.map((f) => (
             <button
               key={f.id}
@@ -177,6 +198,9 @@ export function ProjectFinder({ projects, onDelete, paused }: Props) {
               {f.label}
             </button>
           ))}
+          <button type="button" onClick={reset} disabled={!filtered} className="px-2 py-1.5 text-sm font-semibold text-accent enabled:hover:underline disabled:opacity-40">
+            Reset filter
+          </button>
         </div>
         <p role="status" className="text-sm text-muted">{results.length} dari {projects.length} proyek</p>
       </div>
