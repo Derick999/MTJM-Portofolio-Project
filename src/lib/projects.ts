@@ -23,7 +23,7 @@ export async function fetchProjects(): Promise<Project[]> {
 // Hook publik berbagi satu permintaan (hero dan penjelajah tidak mengambil data dua kali). Admin memakai fetchProjects langsung.
 let publicCache: Promise<Project[]> | null = null;
 function fetchPublicOnce(): Promise<Project[]> {
-  publicCache ??= fetchProjects().then((all) => all.filter((p) => p.status_data === "published"));
+  publicCache ??= fetchProjects().then((all) => all.filter((p) => p.status_data === "published" && p.owner_visibility !== "hidden"));
   publicCache.catch(() => (publicCache = null));
   return publicCache;
 }

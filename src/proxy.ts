@@ -11,7 +11,8 @@ const COOKIE = { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" as const
  */
 export function proxy(request: NextRequest) {
   const url = request.nextUrl;
-  const admin = url.pathname.startsWith("/admin");
+  // admin, halaman review pemilik, dan API: selalu bahasa Indonesia, tanpa pengalihan bahasa
+  const admin = /^\/(admin|review|api)(\/|$)/.test(url.pathname);
   const asked = url.searchParams.get(LANG_PARAM);
   let lang: Lang = DEFAULT_LANG;
 

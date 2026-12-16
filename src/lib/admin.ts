@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getSupabase, hasSupabase, PHOTO_BUCKET } from "./supabase";
 import { slugify } from "./filters";
+import type { Stage } from "./review/shared";
 import type { Project, ProjectInput } from "./types";
 
 export type AuthState = "loading" | "nosupabase" | "out" | "denied" | "in";
@@ -54,16 +55,57 @@ function storagePath(url: string): string | null {
   return i === -1 ? null : decodeURIComponent(url.slice(i + marker.length));
 }
 
-export async function uploadPhoto(file: File, folder: string): Promise<string> {
+export async function uploadPhoto(photo: { full: File; thumb: File }, folder: string): Promise<{ url: string; thumbPath: string }> {
   const sb = getSupabase()!;
-  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
-  const { error } = await sb.storage.from(PHOTO_BUCKET).upload(path, file, { contentType: "image/webp", cacheControl: "31536000" });
-  if (error) throw new Error("Foto gagal diunggah. Periksa koneksi internet lalu coba simpan lagi.");
-  return sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+  const base = `${folder}/${crypto.randomUUID()}`;
+  const paths = [`${base}.webp`, `${base}_thumb.webp`];
+  for (const [i, file] of [photo.full, photo.thumb].entries()) {
+    const { error } = await sb.storage.from(PHOTO_BUCKET).upload(paths[i], file, { contentType: "image/webp", cacheControl: "31536000" });
+    if (error) {
+      await sb.storage.from(PHOTO_BUCKET).remove(paths);
+      throw new Error("Foto gagal diunggah. Periksa koneksi internet lalu coba simpan lagi.");
+    }
+  }
+  return { url: sb.storage.from(PHOTO_BUCKET).getPublicUrl(paths[0]).data.publicUrl, thumbPath: paths[1] };
 }
 
-/** Simpan proyek (baru atau ubah) beserta urutan foto. `photoUrls` sudah berupa URL final. */
-export async function saveProject(id: string | null, input: ProjectInput, photoUrls: string[]): Promise<string> {
+export interface SavedPhoto {
+  url: string;
+  stage: Stage;
+  /** Hanya untuk foto yang baru diunggah. */
+  thumbPath?: string;
+}
+
+/**
+ * Menyamakan baris foto dengan daftar di form. Baris lama DIPERBARUI (bukan dihapus-tulis ulang) supaya status review dan
+ * thumbnail tidak hilang; unggahan pemilik yang pending/ditolak tidak disentuh.
+ */
+async function syncPhotos(projectId: string, photos: SavedPhoto[]) {
+  const sb = getSupabase()!;
+  const { error: noColumns } = await sb.from("project_photos").select("stage,review_status").limit(1); // migrasi 006
+  const { data, error } = await sb.from("project_photos").select("*").eq("project_id", projectId);
+  if (error) throw new Error("Foto gagal diperbarui.");
+  const shown = (data as { id: string; url: string; review_status?: string }[]).filter((r) => (r.review_status ?? "approved") === "approved");
+  const gone = shown.filter((r) => !photos.some((p) => p.url === r.url)).map((r) => r.id);
+  if (gone.length) {
+    const { error: delErr } = await sb.from("project_photos").delete().in("id", gone);
+    if (delErr) throw new Error("Foto gagal diperbarui.");
+  }
+  for (const [sort_order, p] of photos.entries()) {
+    const old = shown.find((r) => r.url === p.url);
+    const extra = noColumns ? {} : { stage: p.stage };
+    const result = old
+      ? await sb.from("project_photos").update({ sort_order, ...extra }).eq("id", old.id)
+      : await sb.from("project_photos").insert({
+          project_id: projectId, url: p.url, sort_order, ...extra,
+          ...(noColumns ? {} : { review_status: "approved", source: "admin", thumb_path: p.thumbPath ?? null }),
+        });
+    if (result.error) throw new Error("Foto gagal disimpan.");
+  }
+}
+
+/** Simpan proyek (baru atau ubah) beserta urutan foto. `photos` sudah berupa URL final. */
+export async function saveProject(id: string | null, input: ProjectInput, photos: SavedPhoto[]): Promise<string> {
   const sb = getSupabase()!;
   // TODO terjemahan otomatis: bila description_en kosong, isi dari translateDescription(input.description) (src/lib/translate.ts).
   const english = input.description_en?.trim() ?? "";
@@ -86,17 +128,13 @@ export async function saveProject(id: string | null, input: ProjectInput, photoU
     }
     if (!projectId) throw new Error("Data proyek gagal disimpan.");
   }
-  const { error: delErr } = await sb.from("project_photos").delete().eq("project_id", projectId);
-  if (delErr) throw new Error("Foto gagal diperbarui.");
-  const { error: insErr } = await sb
-    .from("project_photos")
-    .insert(photoUrls.map((url, sort_order) => ({ project_id: projectId, url, sort_order })));
-  if (insErr) throw new Error("Foto gagal disimpan.");
+  await syncPhotos(projectId, photos);
   return projectId;
 }
 
 export async function removeStorageFiles(urls: string[]) {
-  const paths = urls.map(storagePath).filter((p): p is string => Boolean(p));
+  // thumbnail ikut dihapus; menghapus file yang tidak ada (foto lama tanpa thumbnail) tidak apa-apa
+  const paths = urls.map(storagePath).filter((p): p is string => Boolean(p)).flatMap((p) => [p, p.replace(/\.webp$/, "_thumb.webp")]);
   if (paths.length) await getSupabase()?.storage.from(PHOTO_BUCKET).remove(paths);
 }
 

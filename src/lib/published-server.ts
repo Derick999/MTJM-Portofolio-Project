@@ -3,6 +3,8 @@ import { GROUPS, SERVICES, legacyToServices } from "@/config/services";
 import { seedProjects } from "@/data/seed";
 import { seedCategoryProjects } from "@/data/seed-categories";
 import { matchesService } from "./filters";
+import { publicPhotos, type PhotoRow } from "./photo-rows";
+import type { PhotoInfo } from "./types";
 
 /** Baris proyek published yang ringan (tanpa deskripsi) untuk beranda, navbar, dan indeks pencarian. */
 export interface PublishedRow {
@@ -18,21 +20,22 @@ export interface PublishedRow {
   category: string;
   services: string[];
   photos: string[];
+  photoInfo: Record<string, PhotoInfo>;
 }
 
-interface RawRow extends Omit<PublishedRow, "services" | "photos"> {
+interface RawRow extends Omit<PublishedRow, "services" | "photos" | "photoInfo"> {
   services?: string[] | null;
-  project_photos: { url: string; sort_order: number }[] | null;
+  project_photos: PhotoRow[] | null;
 }
 
-const COLUMNS = "slug,name,client,city,province,year,scope,created_at,category,services,project_photos(url,sort_order)";
+const COLUMNS = "slug,name,client,city,province,year,scope,created_at,category,services,project_photos(*)";
 
 const normalize = (r: RawRow): PublishedRow => {
   const { project_photos, services, ...rest } = r;
   return {
     ...rest,
     services: services?.length ? services : (legacyToServices(r.category, r.name) as string[]),
-    photos: (project_photos ?? []).sort((a, b) => a.sort_order - b.sort_order).map((p) => p.url),
+    ...publicPhotos(project_photos),
   };
 };
 
@@ -62,7 +65,7 @@ async function loadPublished(): Promise<PublishedRow[] | null> {
   }
 }
 
-const cached = unstable_cache(loadPublished, ["published-projects", "v2"], { revalidate: 60, tags: ["projects"] });
+const cached = unstable_cache(loadPublished, ["published-projects", "v3"], { revalidate: 60, tags: ["projects"] });
 
 /** Semua proyek published (ringan), di-cache 60 detik dan dipakai bersama beranda, navbar, dan pencarian. null bila gagal. */
 export async function getPublished(): Promise<PublishedRow[] | null> {

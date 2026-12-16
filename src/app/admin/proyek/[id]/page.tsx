@@ -8,7 +8,7 @@ import { AdminGate } from "@/components/admin/AdminGate";
 import { PhotoManager, type PhotoItem } from "@/components/admin/PhotoManager";
 import { GROUPS, isService, legacyCategoryOf, servicesOf } from "@/config/services";
 import { translator } from "@/i18n";
-import { removeStorageFiles, saveProject, uploadPhoto } from "@/lib/admin";
+import { removeStorageFiles, saveProject, uploadPhoto, type SavedPhoto } from "@/lib/admin";
 import { adminListHref } from "@/lib/admin-list-url";
 import { citiesOf, findCity, PROVINCES } from "@/lib/indonesia";
 import { compressPhoto, MIN_PHOTOS } from "@/lib/photos";
@@ -64,10 +64,11 @@ function Form({ id }: { id: string | null }) {
         const p = all.find((x) => x.id === id);
         if (!p) return setMsg({ ok: false, text: "Proyek tidak ditemukan." });
         setOriginal(p);
-        const { photos: ph, ...rest } = p as Partial<Project> & Project;
+        const { photos: ph, photoInfo, owner_visibility: _visibility, ...rest } = p as Partial<Project> & Project;
+        void _visibility; // diatur pemilik; jangan ditimpa saat menyimpan
         for (const k of ["id", "slug", "created_at"] as const) delete (rest as Partial<Project>)[k];
         setForm(rest);
-        setPhotos(ph.map((url, i) => ({ key: `old-${i}`, url })));
+        setPhotos(ph.map((url, i) => ({ key: `old-${i}`, url, stage: photoInfo?.[url]?.stage ?? "progress" })));
         setPinMoved(true);
       })
       .catch(() => setMsg({ ok: false, text: "Proyek gagal dimuat." }))
@@ -108,16 +109,17 @@ function Form({ id }: { id: string | null }) {
     const uploaded: string[] = [];
     try {
       const folder = original?.slug ?? `proyek-${Date.now()}`;
-      const urls: string[] = [];
+      const saved: SavedPhoto[] = [];
       for (const p of photos) {
         if (p.file) {
-          const url = await uploadPhoto(await compressPhoto(p.file), folder);
+          const { url, thumbPath } = await uploadPhoto(await compressPhoto(p.file), folder);
           uploaded.push(url);
-          urls.push(url);
-        } else urls.push(p.url);
+          saved.push({ url, thumbPath, stage: p.stage });
+        } else saved.push({ url: p.url, stage: p.stage });
       }
+      const urls = saved.map((p) => p.url);
       const services = [...new Set(form.services.filter(isService))];
-      await saveProject(id, { ...form, services, category: legacyCategoryOf(services[0]), name: form.name.trim(), owner: form.owner.trim(), customer: form.customer.trim(), client: (form.owner.trim() || form.customer.trim()) }, urls);
+      await saveProject(id, { ...form, services, category: legacyCategoryOf(services[0]), name: form.name.trim(), owner: form.owner.trim(), customer: form.customer.trim(), client: (form.owner.trim() || form.customer.trim()) }, saved);
       // Hapus file foto lama yang sudah dibuang dari daftar.
       const dropped = (original?.photos ?? []).filter((u) => !urls.includes(u));
       if (dropped.length) await removeStorageFiles(dropped).catch(() => {});

@@ -86,6 +86,10 @@ export const en: Record<MessageKey, string> = {
   "model.hint": "3D illustration · drag to rotate · scroll / pinch to zoom",
 
   "detail.close": "Close details",
+  "detail.illustration": "Illustration",
+  "detail.stage.progress": "Work in progress",
+  "detail.stage.final": "Finished result",
+  "detail.stage.detail": "Detail/equipment",
   "detail.photoAlt": "Photo {number} of project {name}",
   "detail.photoPicker": "Choose a photo",
   "detail.photo": "Photo {number}",

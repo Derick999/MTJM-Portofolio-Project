@@ -149,7 +149,7 @@ export function SiteHeader() {
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
 
-  if (path.startsWith("/admin")) return null;
+  if (/^\/(admin|review)/.test(path)) return null;
 
   const linkCls = (active: boolean) =>
     `inline-flex min-h-11 items-center rounded-full px-4 text-sm text-navy transition-colors hover:bg-nav-hover ${

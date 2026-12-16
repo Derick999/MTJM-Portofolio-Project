@@ -1,0 +1,137 @@
+// Semua perubahan dari halaman pemilik lewat sini (service role hanya di server). Tidak ada aksi hapus untuk pemilik.
+import { randomUUID } from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
+import { PHOTO_BUCKET } from "@/lib/supabase";
+import { processPhoto } from "@/lib/review/image";
+import { isStage, MAX_UPLOAD_BYTES, STAGING_BUCKET, UPLOAD_TYPES } from "@/lib/review/shared";
+import {
+  checkPin, findToken, inScope, isUnlocked, loadReviewProjects, pinCookieName, pinCookieValue, publicUrl, serviceClient, thumbOf, writeLog,
+} from "@/lib/review/server";
+
+export const maxDuration = 60; // pemrosesan satu foto per permintaan
+
+const UPLOADS_PER_HOUR = 60;
+const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+export async function POST(request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
+  const sb = serviceClient();
+  if (!sb) return fail("Fitur review belum dikonfigurasi di server.", 503);
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body) return fail("Permintaan tidak sah.");
+  const token = await findToken(sb, (await params).token);
+  if (!token) return fail("Tautan tidak berlaku lagi.", 404);
+  const text = (key: string) => (typeof body[key] === "string" ? (body[key] as string) : "");
+
+  if (body.action === "pin") {
+    if (!token.pin_hash) return NextResponse.json({ ok: true });
+    const { data: allowed, error } = await sb.rpc("review_pin_try", { p_token: token.id });
+    if (error) return fail("PIN tidak bisa diperiksa.", 500);
+    if (!allowed) return fail("Terlalu banyak percobaan. Coba lagi dalam 15 menit.", 429);
+    if (!checkPin(text("pin"), token.pin_hash)) return fail("PIN salah.", 401);
+    await sb.from("review_tokens").update({ pin_attempts: 0, pin_window_start: null }).eq("id", token.id);
+    const res = NextResponse.json({ ok: true });
+    res.cookies.set(pinCookieName(token), pinCookieValue(token), {
+      httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 12,
+    });
+    return res;
+  }
+
+  if (!isUnlocked(token, request.cookies.get(pinCookieName(token))?.value)) return fail("Masukkan PIN terlebih dahulu.", 401);
+  const updated = async (projectId: string, extra: object = {}) =>
+    NextResponse.json({ project: (await loadReviewProjects(sb, token, projectId))[0], ...extra });
+  const now = new Date().toISOString();
+
+  if (body.action === "visibility") {
+    const projectId = text("projectId");
+    const value = text("value");
+    if (!inScope(token, projectId)) return fail("Proyek di luar cakupan tautan.", 403);
+    if (value !== "visible" && value !== "hidden") return fail("Pilihan tidak sah.");
+    const { error } = await sb.from("projects").update({ owner_visibility: value, owner_reviewed_at: now }).eq("id", projectId);
+    if (error) return fail("Perubahan gagal disimpan.", 500);
+    await writeLog(sb, { token_id: token.id, project_id: projectId, decision: value === "visible" ? "show" : "hide" });
+    return updated(projectId);
+  }
+
+  if (body.action === "decide") {
+    const decision = text("decision");
+    const note = text("note").trim().slice(0, 500);
+    if (decision !== "approved" && decision !== "rejected") return fail("Pilihan tidak sah.");
+    const { data: photo } = await sb.from("project_photos").select("id,project_id,staging_path,admin_locked").eq("id", text("photoId")).maybeSingle();
+    if (!photo || !inScope(token, photo.project_id)) return fail("Foto tidak ditemukan.", 404);
+    // unggahan yang belum terbit diputuskan admin (kalau tidak, moderasi bisa dilewati)
+    if (photo.staging_path || photo.admin_locked) return fail("Foto ini hanya bisa diputuskan oleh admin.", 403);
+    const { error } = await sb
+      .from("project_photos")
+      .update({ review_status: decision, review_note: note || null, reviewed_at: now, owner_reviewed_at: now })
+      .eq("id", photo.id);
+    if (error) return fail("Keputusan gagal disimpan.", 500);
+    await writeLog(sb, { token_id: token.id, project_id: photo.project_id, photo_id: photo.id, decision, note });
+    return updated(photo.project_id);
+  }
+
+  if (body.action === "upload-url") {
+    const projectId = text("projectId");
+    if (!inScope(token, projectId)) return fail("Proyek di luar cakupan tautan.", 403);
+    if (!UPLOAD_TYPES.includes(text("type"))) return fail("Hanya file JPG, PNG, atau WebP.");
+    if (!(Number(body.size) > 0 && Number(body.size) <= MAX_UPLOAD_BYTES)) return fail("Ukuran file maksimal 10 MB.");
+    const { data: exists } = await sb.from("projects").select("id").eq("id", projectId).maybeSingle();
+    if (!exists) return fail("Proyek tidak ditemukan.", 404);
+    const { data: logId, error } = await sb.rpc("review_reserve_upload", { p_token: token.id, p_project: projectId, p_max: UPLOADS_PER_HOUR });
+    if (error) return fail("Unggahan tidak bisa dimulai.", 500);
+    if (!logId) return fail(`Batas ${UPLOADS_PER_HOUR} unggahan per jam tercapai. Coba lagi nanti.`, 429);
+    const path = `incoming/${token.id}/${randomUUID()}`;
+    const signed = await sb.storage.from(STAGING_BUCKET).createSignedUploadUrl(path);
+    if (signed.error) return fail("Unggahan tidak bisa dimulai.", 500);
+    return NextResponse.json({ path, signature: signed.data.token });
+  }
+
+  if (body.action === "finalize") {
+    const projectId = text("projectId");
+    const path = text("path");
+    const stage = text("stage");
+    const match = path.match(/^incoming\/([0-9a-f-]{36})\/([0-9a-f-]{36})$/);
+    if (!inScope(token, projectId) || match?.[1] !== token.id || !isStage(stage)) return fail("Permintaan tidak sah.", 403);
+    const id = match[2]; // id foto = id file unggahan, jadi tidak bisa diproses dua kali
+    const staging = sb.storage.from(STAGING_BUCKET);
+    const raw = await staging.download(path);
+    if (raw.error) return fail("File unggahan tidak ditemukan.");
+    try {
+      const out = raw.data.size <= MAX_UPLOAD_BYTES ? await processPhoto(Buffer.from(await raw.data.arrayBuffer())) : null;
+      if (!out) return fail("File bukan foto JPG/PNG/WebP yang sah, atau terlalu besar.");
+
+      const auto = token.auto_publish;
+      const full = auto ? `${projectId}/${id}.webp` : `pending/${id}.webp`;
+      const target = sb.storage.from(auto ? PHOTO_BUCKET : STAGING_BUCKET);
+      const options = { contentType: "image/webp", cacheControl: "31536000" };
+      const up = [await target.upload(full, out.full, options), await target.upload(thumbOf(full), out.thumb, options)];
+      if (up.some((u) => u.error)) {
+        await target.remove([full, thumbOf(full)]);
+        return fail("Foto gagal disimpan. Coba lagi.", 500);
+      }
+      const { data: last } = await sb.from("project_photos").select("sort_order").eq("project_id", projectId).order("sort_order", { ascending: false }).limit(1);
+      const { error } = await sb.from("project_photos").insert({
+        id,
+        project_id: projectId,
+        url: auto ? publicUrl(sb, full) : "",
+        thumb_path: auto ? thumbOf(full) : null,
+        staging_path: auto ? null : full,
+        sort_order: (last?.[0]?.sort_order ?? -1) + 1,
+        stage,
+        source: "owner",
+        review_status: auto ? "approved" : "pending",
+        reviewed_at: auto ? now : null,
+        owner_reviewed_at: auto ? now : null,
+      });
+      if (error) {
+        await target.remove([full, thumbOf(full)]);
+        return fail("Foto gagal disimpan. Coba lagi.", 500);
+      }
+      await writeLog(sb, { token_id: token.id, project_id: projectId, photo_id: id, decision: auto ? "auto_publish" : "submitted" });
+      return updated(projectId);
+    } finally {
+      await staging.remove([path]); // foto asli tidak disimpan
+    }
+  }
+
+  return fail("Aksi tidak dikenal.");
+}

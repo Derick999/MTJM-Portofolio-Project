@@ -2,12 +2,14 @@
 
 import { useRef, useState } from "react";
 import { checkOriginal, MAX_PHOTOS } from "@/lib/photos";
+import { STAGES, type Stage } from "@/lib/review/shared";
 
 /** Satu foto di daftar: sudah tersimpan (url) atau baru dipilih (file). */
 export interface PhotoItem {
   key: string;
   url: string; // URL tersimpan atau object URL untuk preview
   file?: File;
+  stage: Stage;
 }
 
 interface Props {
@@ -18,6 +20,7 @@ interface Props {
 export function PhotoManager({ items, onChange }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<string[]>([]);
+  const [stage, setStage] = useState<Stage>("progress"); // jenis untuk foto yang baru dipilih
 
   const add = (files: FileList | null) => {
     if (!files) return;
@@ -30,7 +33,7 @@ export function PhotoManager({ items, onChange }: Props) {
       }
       const bad = checkOriginal(f);
       if (bad) errs.push(bad);
-      else next.push({ key: `${f.name}-${f.size}-${Math.random()}`, url: URL.createObjectURL(f), file: f });
+      else next.push({ key: `${f.name}-${f.size}-${Math.random()}`, url: URL.createObjectURL(f), file: f, stage });
     }
     setErrors(errs);
     onChange(next);
@@ -62,6 +65,12 @@ export function PhotoManager({ items, onChange }: Props) {
         >
           + Pilih foto
         </button>
+        <label className="text-sm">
+          Jenis foto{" "}
+          <select value={stage} onChange={(e) => setStage(e.target.value as Stage)} className="min-h-11 rounded border border-line bg-surface-2 px-2">
+            {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        </label>
         <span className="text-sm text-muted">{items.length} dari {MAX_PHOTOS} foto (minimal 1)</span>
         <input ref={input} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => add(e.target.files)} tabIndex={-1} aria-label="Pilih foto proyek" />
       </div>
@@ -82,6 +91,10 @@ export function PhotoManager({ items, onChange }: Props) {
                 <img src={it.url} alt={`Pratinjau foto ${i + 1}`} className="h-full w-full object-cover" />
                 {i === 0 && <span className="absolute left-1 top-1 rounded bg-accent px-2 py-0.5 text-xs font-bold text-white">Sampul</span>}
               </div>
+              <select value={it.stage} onChange={(e) => onChange(items.map((x, k) => (k === i ? { ...x, stage: e.target.value as Stage } : x)))}
+                aria-label={`Jenis foto ${i + 1}`} className="w-full border-b border-line bg-surface px-2 py-1.5 text-xs">
+                {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+              </select>
               <div className="flex items-center justify-between gap-1 p-1.5">
                 <div className="flex gap-1">
                   <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Geser foto ${i + 1} ke depan`}

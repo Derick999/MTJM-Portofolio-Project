@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { placeLabel, publicText, realPhotos } from "@/lib/display";
+import { galleryPhotos, placeLabel, publicText, thumbUrl } from "@/lib/display";
+import { resolveModel } from "@/config/services";
 import { getDisplayTitle } from "@/lib/display-title";
 import { projectLabelColor, serviceLabels } from "@/lib/service-display";
 import { SITE } from "@/config/site";
@@ -10,6 +11,7 @@ import { useI18n } from "@/i18n/client";
 import type { Project } from "@/lib/types";
 import { CategoryIcon } from "./CategoryIcon";
 import { ProjectPhoto } from "./ProjectPhoto";
+import { ModelViewer } from "./ModelViewer";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -27,7 +29,8 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
   });
   const cat = projectLabelColor(project, hasProvider ? lang : undefined);
   const layanan = serviceLabels(project, hasProvider ? lang : undefined);
-  const photos = realPhotos(project);
+  const photos = galleryPhotos(project);
+  const stage = project.photoInfo?.[photos[idx] ?? photos[0]]?.stage;
   const descriptionEn = lang === "en" ? publicText(project.description_en ?? "") : "";
   const description = descriptionEn || publicText(project.description);
   /** Mode Inggris tanpa deskripsi Inggris: tampil deskripsi Indonesia dengan keterangan. */
@@ -117,6 +120,7 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
             <div>
               <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-surface-2">
                 <ProjectPhoto src={photos[idx] ?? photos[0]} alt={t("detail.photoAlt", { number: idx + 1, name: title })} sizes="(max-width: 640px) 100vw, 576px" priority />
+                {stage && <span className="absolute left-2 top-2 rounded-full bg-navy/75 px-2.5 py-0.5 text-xs font-medium text-white">{t(`detail.stage.${stage}`)}</span>}
               </div>
               {photos.length > 1 && (
                 <ul className="mt-2 flex gap-2 overflow-x-auto pb-1" aria-label={t("detail.photoPicker")}>
@@ -128,13 +132,22 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
                         aria-current={i === idx}
                         className={`relative block h-14 w-20 overflow-hidden rounded border-2 ${i === idx ? "border-accent" : "border-transparent opacity-70"}`}
                       >
-                        <ProjectPhoto src={src} alt="" sizes="80px" />
+                        <ProjectPhoto src={thumbUrl(project, src)} alt="" sizes="80px" />
                       </button>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
+          )}
+
+          {photos.length === 0 && (
+            <figure>
+              <div className="relative h-64">
+                <ModelViewer category={resolveModel(project.services[0] ?? "") ?? project.category} label={cat.label} />
+                <span className="absolute left-2 top-2 rounded-full bg-navy/75 px-2.5 py-0.5 text-xs font-medium text-white">{t("detail.illustration")}</span>
+              </div>
+            </figure>
           )}
 
           <dl className="grid grid-cols-2 gap-3 text-sm">

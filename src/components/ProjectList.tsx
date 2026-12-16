@@ -1,7 +1,7 @@
 "use client";
 
 import type { Project } from "@/lib/types";
-import { placeLabel, publicClient, realPhotos } from "@/lib/display";
+import { cardPhoto, placeLabel, publicClient } from "@/lib/display";
 import { getDisplayTitle } from "@/lib/display-title";
 import { useI18n } from "@/i18n/client";
 import { projectLabelColor } from "@/lib/service-display";
@@ -47,7 +47,7 @@ export function ProjectList({ projects, allProjects, onSelect, error, showCatego
   return (
     <ul className={grid ? "grid gap-3 md:grid-cols-2 xl:grid-cols-3" : "space-y-3"}>
       {projects.map((p) => {
-        const photo = realPhotos(p)[0];
+        const photo = cardPhoto(p);
         const sd = projectLabelColor(p, hasProvider ? lang : undefined);
         return (
         <li key={p.id}>
@@ -62,10 +62,11 @@ export function ProjectList({ projects, allProjects, onSelect, error, showCatego
               </span>
             ) : (
               <span
-                className="grid h-20 w-20 shrink-0 place-items-center rounded"
+                className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded"
                 style={{ color: sd.color, background: `${sd.color}1a` }}
               >
                 <CategoryIcon category={p.category} className="h-10 w-10" />
+                <span className="text-[10px] font-semibold uppercase tracking-wide">{t("detail.illustration")}</span>
               </span>
             )}
             <span className="min-w-0 flex-1 py-0.5">

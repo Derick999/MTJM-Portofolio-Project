@@ -17,7 +17,7 @@ export function BackToTop() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  if (!show || path.startsWith("/admin")) return null;
+  if (!show || /^\/(admin|review)/.test(path)) return null;
   return (
     <button
       type="button"

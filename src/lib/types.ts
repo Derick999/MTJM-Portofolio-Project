@@ -1,8 +1,16 @@
 import type { CategoryId } from "./categories";
+import type { Stage, Visibility } from "./review/shared";
 
 export type LocationPrecision = "city" | "city-approx" | "province";
 
 export type StatusData = "published" | "draft";
+
+/** Keterangan per foto yang tayang, dikunci dengan URL-nya. */
+export interface PhotoInfo {
+  stage: Stage;
+  /** URL thumbnail; foto lama tanpa thumbnail memakai foto penuh. */
+  thumb: string;
+}
 
 export interface Project {
   id: string;
@@ -32,7 +40,10 @@ export interface Project {
   admin_note: string;
   created_at: string;
   photos: string[];
+  photoInfo?: Record<string, PhotoInfo>;
+  /** Pilihan pemilik (migrasi 006). "hidden" tidak tampil di web publik. */
+  owner_visibility?: Visibility;
 }
 
 /** Bentuk input form admin (tanpa kolom otomatis). */
-export type ProjectInput = Omit<Project, "id" | "slug" | "created_at" | "photos">;
+export type ProjectInput = Omit<Project, "id" | "slug" | "created_at" | "photos" | "photoInfo" | "owner_visibility">;

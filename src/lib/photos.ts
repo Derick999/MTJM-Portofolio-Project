@@ -1,9 +1,10 @@
 import imageCompression from "browser-image-compression";
 
 export const MIN_PHOTOS = 1;
-export const MAX_PHOTOS = 5;
+export const MAX_PHOTOS = 20; // termasuk unggahan pemilik yang disetujui
 export const MAX_ORIGINAL_BYTES = 10 * 1024 * 1024;
-export const TARGET_BYTES = 300 * 1024;
+const FULL_SIDE = 2000;
+const THUMB_SIDE = 600;
 
 /** Cek file asli. Mengembalikan pesan error ramah, atau null jika lolos. */
 export function checkOriginal(file: File): string | null {
@@ -14,24 +15,15 @@ export function checkOriginal(file: File): string | null {
   return null;
 }
 
-/** Kompres di browser: sisi terpanjang maks 1280 px, WebP, di bawah 300 KB. */
-export async function compressPhoto(file: File): Promise<File> {
-  let quality = 0.82;
-  let maxDim = 1280;
-  let out: File = file;
-  for (let i = 0; i < 5; i++) {
-    out = await imageCompression(file, {
-      maxWidthOrHeight: maxDim,
-      fileType: "image/webp",
-      initialQuality: quality,
-      maxSizeMB: 0.29,
-      useWebWorker: true,
-    });
-    if (out.size < TARGET_BYTES) break;
-    quality -= 0.1;
-    if (i >= 2) maxDim = Math.round(maxDim * 0.85);
-  }
-  if (out.size >= TARGET_BYTES) throw new Error(`Foto "${file.name}" tidak bisa dikecilkan di bawah 300 KB. Coba foto lain.`);
-  const name = file.name.replace(/\.[^.]+$/, "") + ".webp";
-  return new File([out], name, { type: "image/webp" });
+/**
+ * Kompres di browser: WebP kualitas 80, sisi terpanjang maks 2000 px (tidak diperbesar), plus thumbnail 600 px.
+ * Rotasi EXIF diterapkan dan metadata (termasuk GPS) hilang karena gambar digambar ulang. Batas 0,95 MB aman untuk bucket.
+ */
+export async function compressPhoto(file: File): Promise<{ full: File; thumb: File }> {
+  const name = file.name.replace(/\.[^.]+$/, "");
+  const make = async (side: number, suffix: string) => {
+    const out = await imageCompression(file, { maxWidthOrHeight: side, fileType: "image/webp", initialQuality: 0.8, maxSizeMB: 0.95, useWebWorker: true });
+    return new File([out], `${name}${suffix}.webp`, { type: "image/webp" });
+  };
+  return { full: await make(FULL_SIDE, ""), thumb: await make(THUMB_SIDE, "_thumb") };
 }

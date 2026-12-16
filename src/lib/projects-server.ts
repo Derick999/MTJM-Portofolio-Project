@@ -17,7 +17,8 @@ export async function fetchProjectsServer(): Promise<Project[] | null> {
       { headers: { apikey: key, Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(4000) },
     );
     if (!res.ok) throw new Error(String(res.status));
-    return ((await res.json()) as ProjectRow[]).map(fromRow);
+    // proyek "hidden" sudah disaring RLS; disaring lagi sebagai pengaman
+    return ((await res.json()) as ProjectRow[]).map(fromRow).filter((p) => p.owner_visibility !== "hidden");
   } catch {
     return null;
   }

@@ -35,7 +35,9 @@ Salin `.env.example` menjadi `.env.local`:
 | `NEXT_PUBLIC_SITE_URL` | alamat situs final (untuk Open Graph) |
 | `NEXT_PUBLIC_COMPANY_URL` / `_CONTACT_URL` | alamat web utama dan halaman Contact-nya (tujuan semua tautan ke web utama, diberi UTM) |
 
-Jangan pernah memakai `service_role` key di project ini.
+`service_role` key hanya dipakai di server untuk fitur review foto (`SUPABASE_SERVICE_ROLE_KEY`, lihat di bawah). Jangan pernah memberinya awalan `NEXT_PUBLIC_` atau menaruhnya di kode.
+
+**Review foto oleh pemilik:** jalankan `supabase/migrations/006_photo_review.sql`, isi `SUPABASE_SERVICE_ROLE_KEY` (Supabase > Project Settings > API) di `.env.local` dan di Vercel, deploy, lalu buat tautan dari `/admin/review`.
 
 ## 3. Membuat akun admin
 

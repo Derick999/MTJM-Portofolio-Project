@@ -91,6 +91,10 @@ export const id = {
 
   // drawer detail
   "detail.close": "Tutup detail",
+  "detail.illustration": "Ilustrasi",
+  "detail.stage.progress": "Dokumentasi pekerjaan",
+  "detail.stage.final": "Hasil akhir",
+  "detail.stage.detail": "Detail/peralatan",
   "detail.photoAlt": "Foto {number} proyek {name}",
   "detail.photoPicker": "Pilih foto",
   "detail.photo": "Foto {number}",

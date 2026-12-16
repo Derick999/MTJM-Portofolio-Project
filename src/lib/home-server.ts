@@ -1,6 +1,6 @@
 import { GROUPS } from "@/config/services";
 import type { Lang } from "@/i18n";
-import { placeShort, realPhotos } from "./display";
+import { cardPhoto, placeShort, realPhotos } from "./display";
 import { getDisplayTitle } from "./display-title";
 import { matchesService } from "./filters";
 import { getPublished, getServiceCounts, type PublishedRow } from "./published-server";
@@ -41,14 +41,14 @@ export async function fetchHomeSummary(lang: Lang): Promise<HomeSummary> {
   const covers: HomeSummary["covers"] = {};
   for (const g of GROUPS) {
     const hit = withPhoto.find((r) => matchesService(r, g.slug));
-    covers[g.slug] = hit ? { url: realPhotos(hit)[0], slug: hit.slug, name: getDisplayTitle(hit, rows ?? [], lang) } : undefined;
+    covers[g.slug] = hit ? { url: cardPhoto(hit)!, slug: hit.slug, name: getDisplayTitle(hit, rows ?? [], lang) } : undefined;
   }
   const latest = withPhoto.slice(0, 3).map((r) => ({
     slug: r.slug,
     name: getDisplayTitle(r, rows ?? [], lang),
     city: placeShort(r),
     label: projectLabelColor({ services: r.services, category: r.category as never }, lang).label,
-    photo: realPhotos(r)[0],
+    photo: cardPhoto(r)!,
   }));
   return { counts, covers, latest };
 }
