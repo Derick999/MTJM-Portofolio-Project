@@ -3,10 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AdminGate } from "@/components/admin/AdminGate";
+import { ProjectFinder } from "@/components/admin/ProjectFinder";
 import { StatsForm } from "@/components/admin/StatsForm";
-import { isService } from "@/config/services";
-import { translator } from "@/i18n";
-import { placeLabel } from "@/lib/display";
 import { deleteProject } from "@/lib/admin";
 import { fetchProjects } from "@/lib/projects";
 import type { Project } from "@/lib/types";
@@ -65,24 +63,7 @@ function ProjectTable({ onSignOut }: { onSignOut: () => void }) {
       ) : projects.length === 0 ? (
         <p className="mt-6 rounded border border-dashed border-line p-8 text-center text-muted">Belum ada proyek. Klik &quot;Tambah proyek&quot;.</p>
       ) : (
-        <ul className="mt-4 space-y-2">
-          {projects.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface p-3">
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">{p.name}</p>
-                <p className="text-xs text-muted">
-                  {isService(p.services[0]) ? translator("id")(`service.${p.services[0]}.label`) : "Layanan belum dipilih"}{p.services.length > 1 ? ` +${p.services.length - 1}` : ""} · {p.year} · {placeLabel(p)}
-                </p>
-                {p.admin_note && <p className="mt-1 text-xs text-amber-800">Catatan: {p.admin_note}</p>}
-              </div>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.status_data === "published" ? "bg-ok/15 text-ok" : "bg-amber-100 text-amber-800"}`}>
-                {p.status_data === "published" ? "Tampil" : "Draft"}
-              </span>
-              <Link href={`/admin/proyek/${p.id}`} className="btn btn-outline !px-4 !py-1.5 text-sm">Edit</Link>
-              <button onClick={() => setToDelete(p)} className="btn !px-4 !py-1.5 border-danger/50 text-sm text-danger hover:bg-danger/10">Hapus</button>
-            </li>
-          ))}
-        </ul>
+        <ProjectFinder projects={projects} onDelete={setToDelete} paused={Boolean(toDelete)} />
       )}
 
       {toDelete && (
