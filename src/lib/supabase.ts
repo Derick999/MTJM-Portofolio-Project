@@ -15,3 +15,6 @@ export function getSupabase(): SupabaseClient | null {
 }
 
 export const PHOTO_BUCKET = "project-photos";
+
+/** Untuk unggahan dengan progres (XHR). Keduanya memang publik. */
+export const supabasePublic = { url: url ?? "", key: key ?? "" };

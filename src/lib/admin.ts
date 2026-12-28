@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getSupabase, hasSupabase, PHOTO_BUCKET } from "./supabase";
+import { getSupabase, hasSupabase, PHOTO_BUCKET, supabasePublic } from "./supabase";
 import { slugify } from "./filters";
 import type { Stage } from "./review/shared";
 import type { Project, ProjectInput } from "./types";
@@ -55,16 +55,42 @@ function storagePath(url: string): string | null {
   return i === -1 ? null : decodeURIComponent(url.slice(i + marker.length));
 }
 
-export async function uploadPhoto(photo: { full: File; thumb: File }, folder: string): Promise<{ url: string; thumbPath: string }> {
+/** Unggah satu file ke bucket foto dengan sesi admin (policy storage yang membatasi). XHR dipakai demi progres. */
+function putFile(path: string, file: File, token: string, onSent: (bytes: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${supabasePublic.url}/storage/v1/object/${PHOTO_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`);
+    xhr.setRequestHeader("apikey", supabasePublic.key);
+    xhr.setRequestHeader("authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.upload.onprogress = (e) => e.lengthComputable && onSent(Math.min(file.size, e.loaded));
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`upload ${xhr.status}`)));
+    xhr.onerror = xhr.ontimeout = () => reject(new Error("jaringan"));
+    xhr.timeout = 120_000;
+    const form = new FormData(); // bentuk yang sama dengan supabase-js
+    form.append("cacheControl", "31536000");
+    form.append("", file);
+    xhr.send(form);
+  });
+}
+
+export async function uploadPhoto(photo: { full: File; thumb: File }, folder: string, onProgress?: (percent: number) => void): Promise<{ url: string; thumbPath: string }> {
   const sb = getSupabase()!;
+  const token = (await sb.auth.getSession()).data.session?.access_token;
+  if (!token) throw new Error("Sesi admin berakhir. Masuk lagi, lalu coba ulang.");
   const base = `${folder}/${crypto.randomUUID()}`;
-  const paths = [`${base}.webp`, `${base}_thumb.webp`];
-  for (const [i, file] of [photo.full, photo.thumb].entries()) {
-    const { error } = await sb.storage.from(PHOTO_BUCKET).upload(paths[i], file, { contentType: "image/webp", cacheControl: "31536000" });
-    if (error) {
-      await sb.storage.from(PHOTO_BUCKET).remove(paths);
-      throw new Error("Foto gagal diunggah. Periksa koneksi internet lalu coba simpan lagi.");
+  const ext = photo.full.type === "image/webp" ? "webp" : "jpg";
+  const paths = [`${base}.${ext}`, `${base}_thumb.${ext}`];
+  const total = photo.full.size + photo.thumb.size;
+  let done = 0;
+  try {
+    for (const [i, file] of [photo.full, photo.thumb].entries()) {
+      await putFile(paths[i], file, token, (sent) => onProgress?.(Math.round(((done + sent) / total) * 100)));
+      done += file.size;
     }
+  } catch {
+    await sb.storage.from(PHOTO_BUCKET).remove(paths);
+    throw new Error("Foto gagal diunggah. Periksa koneksi internet lalu coba lagi.");
   }
   return { url: sb.storage.from(PHOTO_BUCKET).getPublicUrl(paths[0]).data.publicUrl, thumbPath: paths[1] };
 }
@@ -134,7 +160,7 @@ export async function saveProject(id: string | null, input: ProjectInput, photos
 
 export async function removeStorageFiles(urls: string[]) {
   // thumbnail ikut dihapus; menghapus file yang tidak ada (foto lama tanpa thumbnail) tidak apa-apa
-  const paths = urls.map(storagePath).filter((p): p is string => Boolean(p)).flatMap((p) => [p, p.replace(/\.webp$/, "_thumb.webp")]);
+  const paths = urls.map(storagePath).filter((p): p is string => Boolean(p)).flatMap((p) => [p, p.replace(/\.(webp|jpg)$/, "_thumb.$1")]);
   if (paths.length) await getSupabase()?.storage.from(PHOTO_BUCKET).remove(paths);
 }
 

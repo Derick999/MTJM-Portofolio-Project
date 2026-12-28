@@ -3,15 +3,15 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AdminGate } from "@/components/admin/AdminGate";
-import { PhotoManager, type PhotoItem } from "@/components/admin/PhotoManager";
+import { isBusy, PhotoManager, type PhotoItem } from "@/components/admin/PhotoManager";
 import { GROUPS, isService, legacyCategoryOf, servicesOf } from "@/config/services";
 import { translator } from "@/i18n";
-import { removeStorageFiles, saveProject, uploadPhoto, type SavedPhoto } from "@/lib/admin";
+import { removeStorageFiles, saveProject, type SavedPhoto } from "@/lib/admin";
 import { adminListHref } from "@/lib/admin-list-url";
 import { citiesOf, findCity, PROVINCES } from "@/lib/indonesia";
-import { compressPhoto, MIN_PHOTOS } from "@/lib/photos";
+import { MIN_PHOTOS } from "@/lib/photos";
 import { fetchProjects } from "@/lib/projects";
 import type { Project, ProjectInput } from "@/lib/types";
 
@@ -56,6 +56,32 @@ function Form({ id }: { id: string | null }) {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pinMoved, setPinMoved] = useState(false);
+  const [newFolder] = useState(() => `proyek-${Date.now()}`);
+  const uploading = photos.some(isBusy);
+  // unggahan baru yang belum disimpan ke proyek
+  const unsaved = useRef<string[]>([]);
+  const saveStarted = useRef(false);
+  useEffect(() => {
+    unsaved.current = photos.filter((p) => p.status === "done").map((p) => p.url);
+  }, [photos]);
+  const risky = uploading || photos.some((p) => p.status === "done");
+
+  useEffect(() => {
+    if (!risky) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [risky]);
+
+  // Pindah halaman tanpa menyimpan: buang file yang sudah terunggah. Setelah simpan dicoba, biarkan (bisa sudah terpakai).
+  useEffect(() => () => {
+    if (!saveStarted.current && unsaved.current.length) void removeStorageFiles(unsaved.current).catch(() => {});
+  }, []);
+
+  // beforeunload tidak berlaku untuk tautan di dalam aplikasi
+  const confirmLeave = (e: React.MouseEvent) => {
+    if (risky && !window.confirm(uploading ? "Upload masih berjalan. Tinggalkan halaman?" : "Foto baru belum disimpan. Tinggalkan halaman?")) e.preventDefault();
+  };
 
   useEffect(() => {
     if (!id) return;
@@ -96,6 +122,8 @@ function Form({ id }: { id: string | null }) {
     if (!form.province) return "Pilih provinsi lokasi proyek.";
     // proyek hasil impor bisa hanya punya titik provinsi/pusat kota (kota kosong); selain itu kota wajib
     if (!form.city && form.location_precision === "city") return "Pilih kota/kabupaten lokasi proyek.";
+    if (uploading) return "Tunggu sampai semua foto selesai diunggah.";
+    if (photos.some((p) => p.status === "error")) return "Ada foto yang gagal. Coba lagi atau hapus foto itu dulu.";
     if (photos.length < MIN_PHOTOS) return "Tambahkan minimal 1 foto proyek.";
     return null;
   };
@@ -105,18 +133,10 @@ function Form({ id }: { id: string | null }) {
     const bad = validate();
     if (bad) return setMsg({ ok: false, text: bad });
     setSaving(true);
-    setMsg({ ok: true, text: "Menyimpan... mohon tunggu, foto sedang dikecilkan dan diunggah." });
-    const uploaded: string[] = [];
+    setMsg({ ok: true, text: "Menyimpan..." });
+    saveStarted.current = true;
     try {
-      const folder = original?.slug ?? `proyek-${Date.now()}`;
-      const saved: SavedPhoto[] = [];
-      for (const p of photos) {
-        if (p.file) {
-          const { url, thumbPath } = await uploadPhoto(await compressPhoto(p.file), folder);
-          uploaded.push(url);
-          saved.push({ url, thumbPath, stage: p.stage });
-        } else saved.push({ url: p.url, stage: p.stage });
-      }
+      const saved: SavedPhoto[] = photos.map((p) => ({ url: p.url, stage: p.stage, thumbPath: p.thumbPath }));
       const urls = saved.map((p) => p.url);
       const services = [...new Set(form.services.filter(isService))];
       await saveProject(id, { ...form, services, category: legacyCategoryOf(services[0]), name: form.name.trim(), owner: form.owner.trim(), customer: form.customer.trim(), client: (form.owner.trim() || form.customer.trim()) }, saved);
@@ -125,7 +145,6 @@ function Form({ id }: { id: string | null }) {
       if (dropped.length) await removeStorageFiles(dropped).catch(() => {});
       router.push(adminListHref("saved=1"));
     } catch (err) {
-      if (uploaded.length) await removeStorageFiles(uploaded).catch(() => {});
       setMsg({ ok: false, text: err instanceof Error ? err.message : "Gagal menyimpan. Coba lagi." });
       setSaving(false);
     }
@@ -137,7 +156,7 @@ function Form({ id }: { id: string | null }) {
     <form onSubmit={submit} className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-display text-3xl font-bold">{id ? "Edit" : "Tambah"} <span className="text-accent">Proyek</span></h1>
-        <Link href={adminListHref()} className="text-sm text-muted hover:text-ink">&larr; Kembali ke daftar</Link>
+        <Link href={adminListHref()} onClick={confirmLeave} className="text-sm text-muted hover:text-ink">&larr; Kembali ke daftar</Link>
       </div>
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
@@ -262,7 +281,7 @@ function Form({ id }: { id: string | null }) {
 
       <fieldset>
         <legend className="mb-2 font-display text-xl font-bold text-accent">Foto <span className="text-danger">*</span></legend>
-        <PhotoManager items={photos} onChange={setPhotos} />
+        <PhotoManager items={photos} onChange={setPhotos} folder={original?.slug ?? newFolder} disabled={saving} />
       </fieldset>
 
       <fieldset className="space-y-3 rounded-lg border border-line bg-surface p-4">
@@ -279,10 +298,10 @@ function Form({ id }: { id: string | null }) {
       {msg && <p role={msg.ok ? "status" : "alert"} className={`rounded p-3 text-sm ${msg.ok ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger"}`}>{msg.text}</p>}
 
       <div className="sticky bottom-0 -mx-4 flex gap-3 border-t border-line bg-bg/95 px-4 py-3 backdrop-blur">
-        <button disabled={saving} className="btn btn-primary flex-1 !py-3 text-base disabled:opacity-60 sm:flex-none sm:px-10">
-          {saving ? "Menyimpan..." : "Simpan proyek"}
+        <button disabled={saving || uploading} className="btn btn-primary flex-1 !py-3 text-base disabled:opacity-60 sm:flex-none sm:px-10">
+          {saving ? "Menyimpan..." : uploading ? "Menunggu upload..." : "Simpan proyek"}
         </button>
-        <Link href={adminListHref()} className="rounded border border-line px-5 py-3 font-semibold">Batal</Link>
+        <Link href={adminListHref()} onClick={confirmLeave} className="rounded border border-line px-5 py-3 font-semibold">Batal</Link>
       </div>
     </form>
   );
