@@ -4,8 +4,8 @@ import { useState } from "react";
 import { matchesAll, searchTokens } from "@/lib/admin-search";
 import { getSupabase } from "@/lib/supabase";
 import {
-  completeness, COMPLETENESS_LABEL, MAX_FILES_PER_UPLOAD, MAX_UPLOAD_BYTES, STAGES, stageLabel, STAGING_BUCKET, UPLOAD_TYPES,
-  type ReviewPhoto, type ReviewProject, type Stage,
+  completeness, COMPLETENESS_LABEL, MAX_FILES_PER_UPLOAD, MAX_UPLOAD_BYTES, STAGING_BUCKET, UPLOAD_TYPES,
+  type ReviewPhoto, type ReviewProject,
 } from "@/lib/review/shared";
 
 async function call<R = { project: ReviewProject }>(token: string, body: object): Promise<R> {
@@ -48,7 +48,7 @@ export function PinForm({ token }: { token: string }) {
 
 const pill = (on: boolean) =>
   `min-h-11 rounded-full border px-4 text-sm font-semibold ${on ? "border-accent bg-accent text-white" : "border-line bg-surface text-muted hover:text-ink"}`;
-const BADGE = { none: "bg-danger/15 text-danger", "progress-only": "bg-amber-100 text-amber-800", complete: "bg-ok/15 text-ok" };
+const BADGE = { none: "bg-danger/15 text-danger", has: "bg-ok/15 text-ok" };
 
 function PhotoCard({ photo, onDecide, busy }: { photo: ReviewPhoto; busy: boolean; onDecide: (decision: string, note: string) => void }) {
   const [note, setNote] = useState(photo.note);
@@ -56,8 +56,7 @@ function PhotoCard({ photo, onDecide, busy }: { photo: ReviewPhoto; busy: boolea
     <li className="overflow-hidden rounded-lg border border-line bg-surface">
       <a href={photo.url} target="_blank" rel="noreferrer" className="relative block aspect-[4/3] bg-surface-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photo.thumb} alt={`Foto ${stageLabel(photo.stage)}`} loading="lazy" className="h-full w-full object-cover" />
-        <span className="absolute left-1 top-1 rounded bg-navy/75 px-2 py-0.5 text-xs text-white">{stageLabel(photo.stage)}</span>
+        <img src={photo.thumb} alt="Foto proyek" loading="lazy" className="h-full w-full object-cover" />
       </a>
       <div className="space-y-2 p-2">
         {photo.staged ? (
@@ -88,7 +87,6 @@ function ProjectCard({ token, project: p, autoPublish, onChange }: { token: stri
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState("");
-  const [stage, setStage] = useState<Stage>("final");
   const state = completeness(p.photos);
   const hidden = p.visibility === "hidden";
 
@@ -119,7 +117,7 @@ function ProjectCard({ token, project: p, autoPublish, onChange }: { token: stri
           });
           const sent = await getSupabase()!.storage.from(STAGING_BUCKET).uploadToSignedUrl(path, signature, file, { contentType: file.type });
           if (sent.error) throw new Error(`"${file.name}" gagal diunggah. Periksa koneksi lalu coba lagi.`);
-          onChange((await call(token, { action: "finalize", projectId: p.id, path, stage })).project);
+          onChange((await call(token, { action: "finalize", projectId: p.id, path })).project);
         }
       } finally {
         setProgress("");
@@ -157,12 +155,6 @@ function ProjectCard({ token, project: p, autoPublish, onChange }: { token: stri
             </ul>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <label className="text-sm">
-              Jenis foto{" "}
-              <select value={stage} onChange={(e) => setStage(e.target.value as Stage)} className="min-h-11 rounded border border-line bg-surface-2 px-2">
-                {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
-            </label>
             <label className={`btn btn-outline cursor-pointer focus-within:ring-2 focus-within:ring-accent ${busy ? "pointer-events-none opacity-50" : ""}`}>
               + Unggah foto
               <input type="file" accept={UPLOAD_TYPES.join(",")} multiple disabled={busy} className="sr-only"
@@ -182,7 +174,7 @@ function ProjectCard({ token, project: p, autoPublish, onChange }: { token: stri
 
 const FILTERS = [
   { id: "all", label: "Semua" },
-  { id: "lacking", label: "Kurang foto" },
+  { id: "lacking", label: "Belum ada foto" },
   { id: "unreviewed", label: "Belum direview" },
 ] as const;
 
@@ -193,7 +185,7 @@ export function ReviewApp({ token, initial, autoPublish }: { token: string; init
   // daftar yang cocok dengan filter dikunci per pilihan, supaya kartu tidak hilang saat baru saja direview
   const [kept, setKept] = useState<Set<string>>(new Set());
   const matches = (p: ReviewProject, f: string) =>
-    f === "all" || (f === "lacking" ? completeness(p.photos) !== "complete" : !p.reviewed);
+    f === "all" || (f === "lacking" ? completeness(p.photos) === "none" : !p.reviewed);
   const tokens = searchTokens(query);
   const shown = projects.filter(
     (p) => (matches(p, filter) || kept.has(p.id)) && matchesAll([p.name, p.city, p.province, String(p.year)], tokens),

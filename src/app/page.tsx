@@ -19,13 +19,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function HomePage() {
   const lang = await getLang();
-  // Beranda hanya butuh ringkasan ringan (jumlah per layanan, foto sampul, 3 proyek terbaru), dihitung di server.
+  // Beranda hanya butuh ringkasan ringan (jumlah per layanan dan foto sampul), dihitung di server.
   const [{ stats, fromServer }, summary] = await Promise.all([fetchStatsServer(), fetchHomeSummary(lang)]);
   // Foto sementara kartu group (hanya yang filenya ada); foto proyek asli menggantikannya otomatis.
   const groupFallback = Object.fromEntries(GROUPS.map((g) => [g.slug, groupCardImage(g.slug)?.src]));
   return (
     <>
-      <Hero latest={summary.latest} />
+      <Hero />
       <StatsBar initial={stats} serverOk={fromServer} />
       <ServiceCards summary={summary} groupFallback={groupFallback} />
       <FaqSection />

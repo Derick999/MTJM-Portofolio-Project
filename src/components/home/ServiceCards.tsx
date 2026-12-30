@@ -21,18 +21,30 @@ const GROUP_ICON: Record<GroupSlug, CategoryId> = {
 
 const SIZES = "(max-width: 559px) 100vw, 40vw";
 
-/** Sisi foto (sekitar 40%): (a) foto proyek asli + keterangan nama (tautan ke drawer), (b) foto sementara tanpa keterangan, (c) panel pola warna group. */
+const CoverLabel = ({ name }: { name: string }) => (
+  <span className="max-w-full rounded-2xl bg-navy/75 px-3 py-1 text-xs font-medium text-white">
+    <span className="line-clamp-2">{name}</span>
+  </span>
+);
+
+/** Sisi foto (sekitar 40%): (a) cover pilihan admin atau foto proyek asli + keterangan nama (tautan ke drawer), (b) foto sementara tanpa keterangan, (c) panel pola warna group. */
 function PhotoSide({ group, cover, fallback, lang }: { group: GroupInfo; cover: GroupCover | undefined; fallback: string | undefined; lang: Lang }) {
   const frame = "relative aspect-video min-[560px]:aspect-auto min-[560px]:w-[40%] min-[560px]:shrink-0";
   if (cover) {
     return (
       <div className={frame}>
-        <Image src={cover.url} alt={cover.name} fill sizes={SIZES} className="object-cover" />
-        <Link href={localizeHref(`/proyek?p=${cover.slug}`, lang)} className="absolute inset-0 flex items-end p-3" aria-label={translator(lang)("services.viewProject", { name: cover.name })}>
-          <span className="max-w-full rounded-2xl bg-navy/75 px-3 py-1 text-xs font-medium text-white">
-            <span className="line-clamp-2">{cover.name}</span>
-          </span>
-        </Link>
+        <Image src={cover.url} alt={cover.name} fill sizes={SIZES} className="object-cover" style={{ objectPosition: cover.position }} />
+        {cover.slug ? (
+          <Link href={localizeHref(`/proyek?p=${cover.slug}`, lang)} className="absolute inset-0 flex items-end p-3" aria-label={translator(lang)("services.viewProject", { name: cover.name })}>
+            <CoverLabel name={cover.name} />
+          </Link>
+        ) : (
+          cover.name && (
+            <span className="absolute inset-0 flex items-end p-3">
+              <CoverLabel name={cover.name} />
+            </span>
+          )
+        )}
       </div>
     );
   }

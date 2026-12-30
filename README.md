@@ -39,6 +39,8 @@ Salin `.env.example` menjadi `.env.local`:
 
 **Review foto oleh pemilik:** jalankan `supabase/migrations/006_photo_review.sql`, isi `SUPABASE_SERVICE_ROLE_KEY` (Supabase > Project Settings > API) di `.env.local` dan di Vercel, deploy, lalu buat tautan dari `/admin/review`.
 
+**Cover kartu layanan:** jalankan `supabase/migrations/007_service_covers.sql`, lalu atur dari `/admin/cover`. Tanpa baris pilihan, kartu memakai foto proyek terbaru.
+
 ## 3. Membuat akun admin
 
 1. Supabase > **Authentication > Users > Add user**: isi email + password, centang *Auto Confirm User*.

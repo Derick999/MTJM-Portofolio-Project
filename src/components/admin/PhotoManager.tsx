@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { removeStorageFiles, uploadPhoto } from "@/lib/admin";
 import { checkOriginal, compressPhoto, formatBytes, MAX_PHOTOS } from "@/lib/photos";
-import { STAGES, UPLOAD_TYPES, type Stage } from "@/lib/review/shared";
+import { UPLOAD_TYPES } from "@/lib/review/shared";
 
 const PARALLEL = 2; // foto yang diproses bersamaan
 
@@ -11,7 +11,6 @@ const PARALLEL = 2; // foto yang diproses bersamaan
 export interface PhotoItem {
   key: string;
   url: string; // URL di storage; kosong selama belum selesai diunggah
-  stage: Stage;
   file?: File;
   preview?: string;
   status?: "waiting" | "compressing" | "uploading" | "done" | "error";
@@ -35,7 +34,6 @@ const STATUS_TEXT = { waiting: "Menunggu giliran", compressing: "Mengompres", up
 export function PhotoManager({ items, onChange, folder, disabled }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<string[]>([]);
-  const [stage, setStage] = useState<Stage>("progress"); // tahap untuk semua foto yang di-drop
   const [over, setOver] = useState(false);
   const running = useRef(new Set<string>());
   const removed = useRef(new Set<string>());
@@ -96,7 +94,7 @@ export function PhotoManager({ items, onChange, folder, disabled }: Props) {
       else if (items.length + next.length >= MAX_PHOTOS) {
         errs.push(`Maksimal ${MAX_PHOTOS} foto per proyek. Foto lainnya tidak ditambahkan.`);
         break;
-      } else next.push({ key: crypto.randomUUID(), url: "", file: f, preview: URL.createObjectURL(f), status: "waiting", stage });
+      } else next.push({ key: crypto.randomUUID(), url: "", file: f, preview: URL.createObjectURL(f), status: "waiting" });
     }
     setErrors(errs);
     if (next.length) onChange((list) => [...list, ...next]);
@@ -121,13 +119,6 @@ export function PhotoManager({ items, onChange, folder, disabled }: Props) {
 
   return (
     <div>
-      <label className="text-sm">
-        Tahap untuk foto yang ditambahkan{" "}
-        <select value={stage} onChange={(e) => setStage(e.target.value as Stage)} className="min-h-11 rounded border border-line bg-surface-2 px-2">
-          {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
-      </label>
-
       <button
         type="button"
         disabled={disabled || full}
@@ -135,7 +126,7 @@ export function PhotoManager({ items, onChange, folder, disabled }: Props) {
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
         onDrop={(e) => { e.preventDefault(); setOver(false); if (!full) add(e.dataTransfer.files); }}
-        className={`mt-2 flex min-h-32 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed px-4 py-6 text-center enabled:hover:bg-accent/10 disabled:opacity-40 ${over ? "border-accent bg-accent/10" : "border-line"}`}
+        className={`flex min-h-32 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed px-4 py-6 text-center enabled:hover:bg-accent/10 disabled:opacity-40 ${over ? "border-accent bg-accent/10" : "border-line"}`}
       >
         <span className="font-semibold text-accent">{over ? "Lepaskan untuk mengunggah" : "Tarik foto ke sini"}</span>
         <span className="text-sm text-muted">atau klik untuk memilih. JPG, PNG, WebP, maks 10 MB per foto.</span>
@@ -177,10 +168,6 @@ export function PhotoManager({ items, onChange, folder, disabled }: Props) {
                   )}
                 </div>
               )}
-              <select value={it.stage} onChange={(e) => patch(it.key, { stage: e.target.value as Stage })}
-                aria-label={`Jenis foto ${i + 1}`} className="w-full border-b border-line bg-surface px-2 py-1.5 text-xs">
-                {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
               <div className="mt-auto flex items-center justify-between gap-1 p-1.5">
                 <div className="flex gap-1">
                   <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Geser foto ${i + 1} ke depan`}

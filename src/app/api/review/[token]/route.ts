@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { PHOTO_BUCKET } from "@/lib/supabase";
 import { processPhoto } from "@/lib/review/image";
-import { isStage, MAX_UPLOAD_BYTES, STAGING_BUCKET, UPLOAD_TYPES } from "@/lib/review/shared";
+import { MAX_UPLOAD_BYTES, STAGING_BUCKET, UPLOAD_TYPES } from "@/lib/review/shared";
 import {
   checkPin, findToken, inScope, isUnlocked, loadReviewProjects, pinCookieName, pinCookieValue, publicUrl, serviceClient, thumbOf, writeLog,
 } from "@/lib/review/server";
@@ -88,9 +88,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (body.action === "finalize") {
     const projectId = text("projectId");
     const path = text("path");
-    const stage = text("stage");
     const match = path.match(/^incoming\/([0-9a-f-]{36})\/([0-9a-f-]{36})$/);
-    if (!inScope(token, projectId) || match?.[1] !== token.id || !isStage(stage)) return fail("Permintaan tidak sah.", 403);
+    if (!inScope(token, projectId) || match?.[1] !== token.id) return fail("Permintaan tidak sah.", 403);
     const id = match[2]; // id foto = id file unggahan, jadi tidak bisa diproses dua kali
     const staging = sb.storage.from(STAGING_BUCKET);
     const raw = await staging.download(path);
@@ -116,7 +115,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         thumb_path: auto ? thumbOf(full) : null,
         staging_path: auto ? null : full,
         sort_order: (last?.[0]?.sort_order ?? -1) + 1,
-        stage,
         source: "owner",
         review_status: auto ? "approved" : "pending",
         reviewed_at: auto ? now : null,

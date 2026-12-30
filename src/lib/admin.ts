@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getSupabase, hasSupabase, PHOTO_BUCKET, supabasePublic } from "./supabase";
 import { slugify } from "./filters";
-import type { Stage } from "./review/shared";
 import type { Project, ProjectInput } from "./types";
 
 export type AuthState = "loading" | "nosupabase" | "out" | "denied" | "in";
@@ -97,7 +96,6 @@ export async function uploadPhoto(photo: { full: File; thumb: File }, folder: st
 
 export interface SavedPhoto {
   url: string;
-  stage: Stage;
   /** Hanya untuk foto yang baru diunggah. */
   thumbPath?: string;
 }
@@ -108,7 +106,7 @@ export interface SavedPhoto {
  */
 async function syncPhotos(projectId: string, photos: SavedPhoto[]) {
   const sb = getSupabase()!;
-  const { error: noColumns } = await sb.from("project_photos").select("stage,review_status").limit(1); // migrasi 006
+  const { error: noColumns } = await sb.from("project_photos").select("review_status").limit(1); // migrasi 006
   const { data, error } = await sb.from("project_photos").select("*").eq("project_id", projectId);
   if (error) throw new Error("Foto gagal diperbarui.");
   const shown = (data as { id: string; url: string; review_status?: string }[]).filter((r) => (r.review_status ?? "approved") === "approved");
@@ -119,11 +117,10 @@ async function syncPhotos(projectId: string, photos: SavedPhoto[]) {
   }
   for (const [sort_order, p] of photos.entries()) {
     const old = shown.find((r) => r.url === p.url);
-    const extra = noColumns ? {} : { stage: p.stage };
     const result = old
-      ? await sb.from("project_photos").update({ sort_order, ...extra }).eq("id", old.id)
+      ? await sb.from("project_photos").update({ sort_order }).eq("id", old.id)
       : await sb.from("project_photos").insert({
-          project_id: projectId, url: p.url, sort_order, ...extra,
+          project_id: projectId, url: p.url, sort_order,
           ...(noColumns ? {} : { review_status: "approved", source: "admin", thumb_path: p.thumbPath ?? null }),
         });
     if (result.error) throw new Error("Foto gagal disimpan.");

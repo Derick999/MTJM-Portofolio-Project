@@ -20,6 +20,8 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
   const { lang, hasProvider, t } = useI18n();
   const title = getDisplayTitle(project, allProjects ?? [project], lang);
   const [idx, setIdx] = useState(0);
+  const [zoom, setZoom] = useState(false);
+  const zoomRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -30,7 +32,9 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
   const cat = projectLabelColor(project, hasProvider ? lang : undefined);
   const layanan = serviceLabels(project, hasProvider ? lang : undefined);
   const photos = galleryPhotos(project);
-  const stage = project.photoInfo?.[photos[idx] ?? photos[0]]?.stage;
+  const main = photos[idx] ?? photos[0];
+  const mainAlt = t("detail.photoAlt", { number: idx + 1, name: title });
+  const wrap = (i: number) => (i + photos.length) % photos.length;
   const descriptionEn = lang === "en" ? publicText(project.description_en ?? "") : "";
   const description = descriptionEn || publicText(project.description);
   /** Mode Inggris tanpa deskripsi Inggris: tampil deskripsi Indonesia dengan keterangan. */
@@ -42,9 +46,10 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
     const trigger = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return onCloseRef.current();
+      // lightbox terbuka: Escape menutup lightbox dulu, dan Tab berputar di dalamnya
+      if (e.key === "Escape") return zoomRef.current ? setZoom(false) : onCloseRef.current();
       if (e.key !== "Tab") return;
-      const dialog = dialogRef.current;
+      const dialog = zoomRef.current ?? dialogRef.current;
       const nodes = dialog?.querySelectorAll<HTMLElement>(FOCUSABLE);
       if (!dialog || !nodes?.length) return;
       const first = nodes[0];
@@ -118,10 +123,15 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           {photos.length > 0 && (
             <div>
-              <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-surface-2">
-                <ProjectPhoto src={photos[idx] ?? photos[0]} alt={t("detail.photoAlt", { number: idx + 1, name: title })} sizes="(max-width: 640px) 100vw, 576px" priority />
-                {stage && <span className="absolute left-2 top-2 rounded-full bg-navy/75 px-2.5 py-0.5 text-xs font-medium text-white">{t(`detail.stage.${stage}`)}</span>}
-              </div>
+              {/* Bingkai berukuran tetap: foto tampil utuh (tegak maupun mendatar) dan layout tidak loncat saat dimuat. */}
+              <button
+                type="button"
+                onClick={() => setZoom(true)}
+                aria-label={t("detail.photoZoom")}
+                className="relative block aspect-square max-h-[80dvh] w-full cursor-zoom-in overflow-hidden rounded-lg bg-surface-2"
+              >
+                <ProjectPhoto key={main} src={main} alt={mainAlt} sizes="(max-width: 640px) 100vw, 576px" priority contain />
+              </button>
               {photos.length > 1 && (
                 <ul className="mt-2 flex gap-2 overflow-x-auto pb-1" aria-label={t("detail.photoPicker")}>
                   {photos.map((src, i) => (
@@ -183,6 +193,32 @@ export function ProjectDetail({ project, allProjects, onClose }: { project: Proj
             {t("detail.moreInfo")} &rarr;
           </a>
         </div>
+
+        {zoom && main && (
+          <div ref={zoomRef} role="dialog" aria-modal="true" aria-label={mainAlt} onClick={() => setZoom(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/95">
+            <div className="relative h-[80dvh] w-[94vw]">
+              <ProjectPhoto key={main} src={main} alt={mainAlt} sizes="100vw" contain />
+            </div>
+            <button type="button" autoFocus onClick={() => setZoom(false)} aria-label={t("detail.photoZoomClose")} className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-2xl leading-none text-white hover:bg-white/30">
+              &times;
+            </button>
+            {photos.length > 1 &&
+              [-1, 1].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIdx(wrap(idx + d));
+                  }}
+                  aria-label={t("detail.photo", { number: wrap(idx + d) + 1 })}
+                  className={`absolute top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-xl text-white hover:bg-black/70 ${d < 0 ? "left-2" : "right-2"}`}
+                >
+                  {d < 0 ? "←" : "→"}
+                </button>
+              ))}
+          </div>
+        )}
       </aside>
     </div>
   );

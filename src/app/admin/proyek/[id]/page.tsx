@@ -90,11 +90,12 @@ function Form({ id }: { id: string | null }) {
         const p = all.find((x) => x.id === id);
         if (!p) return setMsg({ ok: false, text: "Proyek tidak ditemukan." });
         setOriginal(p);
-        const { photos: ph, photoInfo, owner_visibility: _visibility, ...rest } = p as Partial<Project> & Project;
+        const { photos: ph, photoInfo: _info, owner_visibility: _visibility, ...rest } = p as Partial<Project> & Project;
         void _visibility; // diatur pemilik; jangan ditimpa saat menyimpan
+        void _info; // turunan dari foto
         for (const k of ["id", "slug", "created_at"] as const) delete (rest as Partial<Project>)[k];
         setForm(rest);
-        setPhotos(ph.map((url, i) => ({ key: `old-${i}`, url, stage: photoInfo?.[url]?.stage ?? "progress" })));
+        setPhotos(ph.map((url, i) => ({ key: `old-${i}`, url })));
         setPinMoved(true);
       })
       .catch(() => setMsg({ ok: false, text: "Proyek gagal dimuat." }))
@@ -136,7 +137,7 @@ function Form({ id }: { id: string | null }) {
     setMsg({ ok: true, text: "Menyimpan..." });
     saveStarted.current = true;
     try {
-      const saved: SavedPhoto[] = photos.map((p) => ({ url: p.url, stage: p.stage, thumbPath: p.thumbPath }));
+      const saved: SavedPhoto[] = photos.map((p) => ({ url: p.url, thumbPath: p.thumbPath }));
       const urls = saved.map((p) => p.url);
       const services = [...new Set(form.services.filter(isService))];
       await saveProject(id, { ...form, services, category: legacyCategoryOf(services[0]), name: form.name.trim(), owner: form.owner.trim(), customer: form.customer.trim(), client: (form.owner.trim() || form.customer.trim()) }, saved);

@@ -1,4 +1,3 @@
-import { isStage } from "./review/shared";
 import { PHOTO_BUCKET } from "./supabase";
 import type { PhotoInfo } from "./types";
 
@@ -6,7 +5,6 @@ import type { PhotoInfo } from "./types";
 export interface PhotoRow {
   url: string;
   sort_order: number;
-  stage?: string | null;
   review_status?: string | null;
   thumb_path?: string | null;
 }
@@ -18,7 +16,7 @@ export function publicPhotos(rows: PhotoRow[] | null): { photos: string[]; photo
   return {
     photos: approved.map((r) => r.url),
     photoInfo: Object.fromEntries(
-      approved.map((r) => [r.url, { stage: isStage(r.stage) ? r.stage : "progress", thumb: r.thumb_path ? base + r.thumb_path : r.url }]),
+      approved.map((r) => [r.url, { thumb: r.thumb_path ? base + r.thumb_path : r.url }]),
     ),
   };
 }

@@ -1,5 +1,5 @@
 import type { CategoryId } from "./categories";
-import type { Stage, Visibility } from "./review/shared";
+import type { Visibility } from "./review/shared";
 
 export type LocationPrecision = "city" | "city-approx" | "province";
 
@@ -7,7 +7,6 @@ export type StatusData = "published" | "draft";
 
 /** Keterangan per foto yang tayang, dikunci dengan URL-nya. */
 export interface PhotoInfo {
-  stage: Stage;
   /** URL thumbnail; foto lama tanpa thumbnail memakai foto penuh. */
   thumb: string;
 }

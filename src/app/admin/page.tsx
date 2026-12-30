@@ -48,6 +48,7 @@ function ProjectTable({ onSignOut }: { onSignOut: () => void }) {
         <h1 className="text-3xl font-bold">Daftar <span className="text-accent">Proyek</span></h1>
         <div className="flex flex-wrap gap-2">
           <Link href="/admin/review" className="btn btn-outline">Buat tautan review</Link>
+          <Link href="/admin/cover" className="btn btn-outline">Cover layanan</Link>
           <Link href="/admin/proyek/baru" className="btn btn-primary">+ Tambah proyek</Link>
           <button onClick={onSignOut} className="btn btn-outline">Keluar</button>
         </div>

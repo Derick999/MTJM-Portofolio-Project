@@ -4,15 +4,13 @@ import { SITE } from "@/config/site";
 import { mainSiteHref } from "@/lib/links";
 import { getI18n } from "@/i18n/server";
 import { heroImage } from "@/lib/placeholders";
-import type { LatestProject } from "@/lib/home-server";
-import { HeroLatest } from "./HeroLatest";
 import { IndonesiaDots } from "./IndonesiaDots";
 
 /**
  * Hero: headline besar, dua tombol pil, latar foto (public/placeholder/hero.jpg, lihat src/config/images.ts) dengan overlay navy;
  * tanpa foto: gradasi navy-biru + pola titik peta Indonesia. Tidak ada peta atau 3D di sini.
  */
-export async function Hero({ latest }: { latest: LatestProject[] }) {
+export async function Hero() {
   const { lang, t, href } = await getI18n();
   const bg = heroImage();
   return (
@@ -38,7 +36,6 @@ export async function Hero({ latest }: { latest: LatestProject[] }) {
           </a>
         </div>
       </div>
-      <HeroLatest latest={latest} />
     </section>
   );
 }

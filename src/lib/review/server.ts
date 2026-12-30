@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { publicText } from "@/lib/display";
 import { PHOTO_BUCKET } from "@/lib/supabase";
-import { isStage, STAGING_BUCKET, type ReviewPhoto, type ReviewProject, type ReviewStatus, type Visibility } from "./shared";
+import { STAGING_BUCKET, type ReviewPhoto, type ReviewProject, type ReviewStatus, type Visibility } from "./shared";
 
 const serviceKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 
@@ -78,7 +78,6 @@ export interface PhotoDbRow {
   project_id: string;
   url: string;
   sort_order: number;
-  stage: string;
   review_status: ReviewStatus;
   source: "admin" | "owner";
   review_note: string | null;
@@ -108,7 +107,6 @@ export async function toReviewPhotos(sb: SupabaseClient, rows: PhotoDbRow[]): Pr
         id: r.id,
         url,
         thumb: thumb || url,
-        stage: isStage(r.stage) ? r.stage : "progress",
         status: r.review_status,
         source: r.source,
         note: r.review_note ?? "",

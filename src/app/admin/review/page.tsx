@@ -5,8 +5,9 @@ import Link from "next/link";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { matchesAll, searchTokens } from "@/lib/admin-search";
 import { adminListHref } from "@/lib/admin-list-url";
+import { realPhotos } from "@/lib/display";
 import { fetchProjects } from "@/lib/projects";
-import { completeness, COMPLETENESS_LABEL, stageLabel, type Completeness, type ReviewPhoto, type Visibility } from "@/lib/review/shared";
+import { completeness, COMPLETENESS_LABEL, type Completeness, type ReviewPhoto, type Visibility } from "@/lib/review/shared";
 import { getSupabase } from "@/lib/supabase";
 import type { Project } from "@/lib/types";
 
@@ -44,33 +45,32 @@ function Summary({ projects }: { projects: Project[] }) {
   const rows = projects.map((p) => ({
     p,
     visibility: (p.owner_visibility ?? "undecided") as Visibility,
-    state: completeness(p.photos.map((u) => ({ stage: p.photoInfo?.[u]?.stage ?? "progress", status: "approved" as const }))),
+    state: completeness(realPhotos(p).map(() => ({ status: "approved" as const }))),
   }));
-  const lacking = rows.filter((r) => r.state !== "complete");
+  const lacking = rows.filter((r) => r.state === "none");
   return (
     <section className="mt-8">
       <h2 className="text-lg font-bold">Ringkasan</h2>
-      <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-sm">
+      <dl className="mt-2 grid grid-cols-6 gap-2 text-center text-sm">
         {(Object.keys(VISIBILITY_LABEL) as Visibility[]).map((v) => (
-          <div key={v} className="rounded-lg border border-line bg-surface p-3">
+          <div key={v} className="col-span-2 rounded-lg border border-line bg-surface p-3">
             <dt className="text-xs text-muted">{VISIBILITY_LABEL[v]}</dt>
             <dd className="text-2xl font-bold text-accent">{rows.filter((r) => r.visibility === v).length}</dd>
           </div>
         ))}
         {(Object.keys(COMPLETENESS_LABEL) as Completeness[]).map((c) => (
-          <div key={c} className="rounded-lg border border-line bg-surface p-3">
+          <div key={c} className="col-span-3 rounded-lg border border-line bg-surface p-3">
             <dt className="text-xs text-muted">{COMPLETENESS_LABEL[c]}</dt>
             <dd className="text-2xl font-bold text-accent">{rows.filter((r) => r.state === c).length}</dd>
           </div>
         ))}
       </dl>
       <details className="mt-3 rounded-lg border border-line bg-surface p-3">
-        <summary className="cursor-pointer text-sm font-semibold">Proyek yang kurang foto ({lacking.length})</summary>
+        <summary className="cursor-pointer text-sm font-semibold">Proyek yang belum ada foto ({lacking.length})</summary>
         <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto text-sm">
-          {lacking.map(({ p, state }) => (
+          {lacking.map(({ p }) => (
             <li key={p.id} className="flex justify-between gap-2">
               <Link href={`/admin/proyek/${p.id}`} className="text-accent hover:underline">{p.name} ({p.year})</Link>
-              <span className="shrink-0 text-xs text-muted">{COMPLETENESS_LABEL[state]}</span>
             </li>
           ))}
         </ul>
@@ -220,7 +220,7 @@ function ReviewAdmin() {
                 </a>
                 <div className="space-y-2 p-2 text-xs">
                   <p className="font-semibold">{p.project}</p>
-                  <p className="text-muted">{stageLabel(p.stage)}{p.note ? ` · ${p.note}` : ""}</p>
+                  {p.note && <p className="text-muted">{p.note}</p>}
                   <div className="flex flex-wrap gap-2">
                     {g.actions.map(([action, text]) => (
                       <button key={action} type="button" disabled={busy} onClick={() => moderate(action, p.id)} className="btn btn-outline !min-h-9 !px-3 !py-1 text-xs">{text}</button>
