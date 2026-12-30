@@ -1,5 +1,6 @@
 // Semua perubahan dari halaman pemilik lewat sini (service role hanya di server). Tidak ada aksi hapus untuk pemilik.
 import { randomUUID } from "node:crypto";
+import { revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { PHOTO_BUCKET } from "@/lib/supabase";
 import { processPhoto } from "@/lib/review/image";
@@ -12,6 +13,8 @@ export const maxDuration = 60; // pemrosesan satu foto per permintaan
 
 const UPLOADS_PER_HOUR = 60;
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
+// beranda, pencarian, dan sitemap memakai cache 60 detik: buang segera supaya perubahan langsung terlihat
+const refreshPublic = () => revalidateTag("projects", { expire: 0 });
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const sb = serviceClient();
@@ -49,23 +52,27 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { error } = await sb.from("projects").update({ owner_visibility: value, owner_reviewed_at: now }).eq("id", projectId);
     if (error) return fail("Perubahan gagal disimpan.", 500);
     await writeLog(sb, { token_id: token.id, project_id: projectId, decision: value === "visible" ? "show" : "hide" });
+    refreshPublic();
     return updated(projectId);
   }
 
-  if (body.action === "decide") {
-    const decision = text("decision");
+  // "Hapus dari web" / "Tampilkan lagi": hanya mengubah status, file dan barisnya tetap ada
+  if (body.action === "photo") {
+    const value = text("value");
     const note = text("note").trim().slice(0, 500);
-    if (decision !== "approved" && decision !== "rejected") return fail("Pilihan tidak sah.");
+    if (value !== "hide" && value !== "show") return fail("Pilihan tidak sah.");
     const { data: photo } = await sb.from("project_photos").select("id,project_id,staging_path,admin_locked").eq("id", text("photoId")).maybeSingle();
     if (!photo || !inScope(token, photo.project_id)) return fail("Foto tidak ditemukan.", 404);
     // unggahan yang belum terbit diputuskan admin (kalau tidak, moderasi bisa dilewati)
     if (photo.staging_path || photo.admin_locked) return fail("Foto ini hanya bisa diputuskan oleh admin.", 403);
     const { error } = await sb
       .from("project_photos")
-      .update({ review_status: decision, review_note: note || null, reviewed_at: now, owner_reviewed_at: now })
+      .update({ review_status: value === "show" ? "approved" : "rejected", review_note: note || null, reviewed_at: now, owner_reviewed_at: now })
       .eq("id", photo.id);
-    if (error) return fail("Keputusan gagal disimpan.", 500);
+    if (error) return fail("Perubahan gagal disimpan.", 500);
+    const decision = value === "show" ? "restore_photo" : "hide_photo";
     await writeLog(sb, { token_id: token.id, project_id: photo.project_id, photo_id: photo.id, decision, note });
+    refreshPublic();
     return updated(photo.project_id);
   }
 
@@ -125,6 +132,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         return fail("Foto gagal disimpan. Coba lagi.", 500);
       }
       await writeLog(sb, { token_id: token.id, project_id: projectId, photo_id: id, decision: auto ? "auto_publish" : "submitted" });
+      if (auto) refreshPublic();
       return updated(projectId);
     } finally {
       await staging.remove([path]); // foto asli tidak disimpan

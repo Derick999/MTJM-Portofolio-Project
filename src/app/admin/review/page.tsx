@@ -40,6 +40,9 @@ async function api(body: object): Promise<Overview> {
 
 const VISIBILITY_LABEL: Record<Visibility, string> = { visible: "Ditampilkan", hidden: "Disembunyikan", undecided: "Belum diputuskan" };
 const field = "mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2.5 text-base";
+const chip = (on: boolean) =>
+  `min-h-11 rounded-full border px-3 text-sm font-semibold ${on ? "border-accent bg-accent text-white" : "border-line bg-surface text-muted hover:text-ink"}`;
+const SCOPE_FILTERS: [Completeness | "all", string][] = [["all", "Semua"], ["has", COMPLETENESS_LABEL.has], ["none", COMPLETENESS_LABEL.none]];
 
 function Summary({ projects }: { projects: Project[] }) {
   const rows = projects.map((p) => ({
@@ -86,7 +89,15 @@ function CreateLink({ projects, busy, onCreate }: { projects: Project[]; busy: b
   const [autoPublish, setAutoPublish] = useState(false);
   const [scope, setScope] = useState<string[]>([]);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Completeness | "all">("all");
   const tokens = searchTokens(query);
+  const rows = projects.map((p) => {
+    const count = realPhotos(p).length;
+    return { p, count, state: (count ? "has" : "none") as Completeness };
+  });
+  const shown = rows.filter(
+    (r) => (filter === "all" || r.state === filter) && matchesAll([r.p.name, r.p.city, r.p.province, String(r.p.year)], tokens),
+  );
   return (
     <form
       className="mt-2 space-y-3 rounded-lg border border-line bg-surface p-4"
@@ -114,16 +125,40 @@ function CreateLink({ projects, busy, onCreate }: { projects: Project[]; busy: b
       </label>
       <details>
         <summary className="cursor-pointer text-sm font-semibold">Cakupan: {scope.length ? `${scope.length} proyek dipilih` : "semua proyek"}</summary>
+        <p className="mt-2 rounded bg-surface-2 p-2 text-sm">
+          {scope.length
+            ? `Tautan hanya membuka ${scope.length} proyek yang dicentang.`
+            : "Belum ada yang dicentang, jadi tautan membuka SEMUA proyek."}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Filter foto">
+          {SCOPE_FILTERS.map(([id, text]) => (
+            <button key={id} type="button" aria-pressed={filter === id} className={chip(filter === id)} onClick={() => setFilter(id)}>
+              {text} ({rows.filter((r) => id === "all" || r.state === id).length})
+            </button>
+          ))}
+        </div>
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari proyek..." aria-label="Cari proyek untuk cakupan" className={field} />
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" disabled={!shown.length} className="btn btn-outline !px-3 text-xs disabled:opacity-60"
+            onClick={() => setScope([...new Set([...scope, ...shown.map((r) => r.p.id)])])}>
+            Pilih semua hasil filter ({shown.length})
+          </button>
+          <button type="button" disabled={!scope.length} className="btn btn-outline !px-3 text-xs disabled:opacity-60" onClick={() => setScope([])}>
+            Kosongkan pilihan
+          </button>
+        </div>
         <ul className="mt-2 max-h-60 overflow-y-auto">
-          {projects.filter((p) => matchesAll([p.name, p.city, p.province, String(p.year)], tokens)).map((p) => (
+          {shown.map(({ p, count }) => (
             <li key={p.id}>
-              <label className="flex items-center gap-2 py-1 text-sm">
-                <input type="checkbox" checked={scope.includes(p.id)} onChange={(e) => setScope(e.target.checked ? [...scope, p.id] : scope.filter((x) => x !== p.id))} />
-                {p.name} ({p.year})
+              <label className="flex items-center gap-2 py-2 text-sm">
+                <input type="checkbox" className="h-5 w-5 shrink-0 accent-[#0b6aa8]" checked={scope.includes(p.id)}
+                  onChange={(e) => setScope(e.target.checked ? [...scope, p.id] : scope.filter((x) => x !== p.id))} />
+                <span className="min-w-0 flex-1">{p.name} ({p.year})</span>
+                <span className={`shrink-0 text-xs ${count ? "text-muted" : "text-danger"}`}>{count} foto</span>
               </label>
             </li>
           ))}
+          {!shown.length && <li className="py-2 text-sm text-muted">Tidak ada proyek yang cocok.</li>}
         </ul>
       </details>
       <button disabled={busy} className="btn btn-primary disabled:opacity-60">Buat tautan</button>

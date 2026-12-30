@@ -84,7 +84,6 @@ export interface PhotoDbRow {
   thumb_path: string | null;
   staging_path: string | null;
   admin_locked: boolean;
-  owner_reviewed_at: string | null;
   reviewed_at: string | null;
 }
 
@@ -112,7 +111,6 @@ export async function toReviewPhotos(sb: SupabaseClient, rows: PhotoDbRow[]): Pr
         note: r.review_note ?? "",
         staged: Boolean(r.staging_path),
         locked: r.admin_locked,
-        reviewed: Boolean(r.owner_reviewed_at),
       };
     });
 }
@@ -138,10 +136,10 @@ export async function loadReviewProjects(sb: SupabaseClient, t: TokenRow, only?:
     .order("year", { ascending: false })
     .order("name");
   if (only) query = query.eq("id", only);
-  else if (t.project_ids) query = query.in("id", t.project_ids);
   const { data, error } = await query;
   if (error) throw new Error("Data proyek gagal dimuat.");
-  const rows = data as unknown as ProjectDbRow[];
+  // cakupan disaring di sini, bukan lewat URL: ratusan id membuat alamat permintaan terlalu panjang
+  const rows = (data as unknown as ProjectDbRow[]).filter((p) => inScope(t, p.id));
   // satu panggilan signed URL untuk semua foto staging
   const photos = await toReviewPhotos(sb, rows.flatMap((p) => p.project_photos));
   const byId = new Map(photos.map((p) => [p.id, p]));
@@ -156,8 +154,7 @@ export async function loadReviewProjects(sb: SupabaseClient, t: TokenRow, only?:
       description: publicText(p.description),
       draft: p.status_data !== "published",
       visibility: p.owner_visibility,
-      // direview = pemilik sudah memilih tampil/sembunyi, dan semua foto yang bisa diputuskan sudah diputuskan
-      reviewed: Boolean(p.owner_reviewed_at) && (p.owner_visibility === "hidden" || own.every((f) => f.staged || f.locked || f.reviewed)),
+      reviewed: Boolean(p.owner_reviewed_at), // pemilik sudah memilih tampil/sembunyi
       photos: own,
     };
   });

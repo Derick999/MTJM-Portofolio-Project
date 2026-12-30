@@ -109,7 +109,8 @@ async function syncPhotos(projectId: string, photos: SavedPhoto[]) {
   const { error: noColumns } = await sb.from("project_photos").select("review_status").limit(1); // migrasi 006
   const { data, error } = await sb.from("project_photos").select("*").eq("project_id", projectId);
   if (error) throw new Error("Foto gagal diperbarui.");
-  const shown = (data as { id: string; url: string; review_status?: string }[]).filter((r) => (r.review_status ?? "approved") === "approved");
+  const rows = data as { id: string; url: string; review_status?: string }[];
+  const shown = rows.filter((r) => (r.review_status ?? "approved") === "approved");
   const gone = shown.filter((r) => !photos.some((p) => p.url === r.url)).map((r) => r.id);
   if (gone.length) {
     const { error: delErr } = await sb.from("project_photos").delete().in("id", gone);
@@ -117,6 +118,8 @@ async function syncPhotos(projectId: string, photos: SavedPhoto[]) {
   }
   for (const [sort_order, p] of photos.entries()) {
     const old = shown.find((r) => r.url === p.url);
+    // disembunyikan pemilik setelah form dibuka: biarkan tersembunyi, jangan dibuat baris baru
+    if (!old && rows.some((r) => r.url === p.url)) continue;
     const result = old
       ? await sb.from("project_photos").update({ sort_order }).eq("id", old.id)
       : await sb.from("project_photos").insert({

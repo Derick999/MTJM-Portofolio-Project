@@ -23,7 +23,6 @@ export interface ReviewPhoto {
   /** Unggahan yang belum terbit (masih di bucket staging). */
   staged: boolean;
   locked: boolean;
-  reviewed: boolean;
 }
 
 export interface ReviewProject {
