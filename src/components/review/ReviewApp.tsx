@@ -9,7 +9,13 @@ import {
 } from "@/lib/review/shared";
 
 async function call<R = { project: ReviewProject }>(token: string, body: object): Promise<R> {
-  const res = await fetch(`/api/review/${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  // batas waktu supaya sambungan yang menggantung tetap berakhir sebagai "gagal"; finalize memproses foto, jadi lebih lama
+  const res = await fetch(`/api/review/${token}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    signal: AbortSignal.timeout((body as { action?: string }).action === "finalize" ? 70_000 : 20_000),
+  }).catch(() => {
+    throw new Error("Koneksi bermasalah. Periksa internet Anda.");
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? "Gagal. Coba lagi.");
   return data as R;
@@ -50,7 +56,24 @@ const pill = (on: boolean) =>
   `min-h-11 rounded-full border px-4 text-sm font-semibold ${on ? "border-accent bg-accent text-white" : "border-line bg-surface text-muted hover:text-ink"}`;
 const BADGE = { none: "bg-danger/15 text-danger", has: "bg-ok/15 text-ok" };
 
-function PhotoCard({ photo, onToggle, busy }: { photo: ReviewPhoto; busy: boolean; onToggle: (value: "hide" | "show") => void }) {
+/** Status simpan sebuah tombol: sedang dikirim, atau gagal beserta "Coba lagi". */
+interface Saving {
+  busy: boolean;
+  error?: string;
+  retry: () => void;
+}
+function SaveStatus({ busy, error, retry }: Saving) {
+  if (busy) return <p role="status" className="mt-1 text-xs text-muted">Menyimpan...</p>;
+  if (!error) return null;
+  return (
+    <div role="alert" className="mt-2 rounded border border-danger/50 bg-danger/15 p-2 text-sm text-danger">
+      <p><strong>Belum tersimpan.</strong> {error}</p>
+      <button type="button" onClick={retry} className="mt-1 min-h-11 w-full rounded-full border border-danger bg-surface px-3 font-semibold">Coba lagi</button>
+    </div>
+  );
+}
+
+function PhotoCard({ photo, onToggle, busy, saving }: { photo: ReviewPhoto; busy: boolean; saving: Saving; onToggle: (value: "hide" | "show") => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const live = photo.status === "approved" && !photo.staged;
   const reason = photo.staged
@@ -73,6 +96,7 @@ function PhotoCard({ photo, onToggle, busy }: { photo: ReviewPhoto; busy: boolea
             {live ? "Hapus dari web" : "Tampilkan lagi"}
           </button>
         )}
+        <SaveStatus {...saving} />
       </div>
       <dialog ref={dialog} aria-label="Hapus foto dari web" className="m-auto w-[min(20rem,90vw)] rounded-lg border border-line bg-surface p-4 text-ink backdrop:bg-black/60">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -207,7 +231,22 @@ function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { toke
     }
     setBusy(false);
   };
-  const act = (body: object) => run(async () => onChange((await call(token, body)).project));
+  // tiap tombol langsung disimpan; yang gagal diingat per tombol supaya bisa dicoba lagi
+  const [sending, setSending] = useState("");
+  const [failed, setFailed] = useState<Record<string, { body: object; error: string }>>({});
+  const act = async (key: string, body: object) => {
+    setBusy(true);
+    setSending(key);
+    setFailed((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== key)));
+    try {
+      onChange((await call(token, body)).project);
+    } catch (e) {
+      setFailed((all) => ({ ...all, [key]: { body, error: message(e) } }));
+    }
+    setSending("");
+    setBusy(false);
+  };
+  const saving = (key: string): Saving => ({ busy: sending === key, error: failed[key]?.error, retry: () => act(key, failed[key].body) });
 
   const upload = (list: FileList | null) => {
     const files = Array.from(list ?? []);
@@ -247,15 +286,17 @@ function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { toke
 
       <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label={`Tampilan ${p.name}`}>
         <button type="button" disabled={busy} aria-pressed={p.visibility === "visible"} className={pill(p.visibility === "visible")}
-          onClick={() => act({ action: "visibility", projectId: p.id, value: "visible" })}>Tampilkan di web</button>
+          onClick={() => act("visibility", { action: "visibility", projectId: p.id, value: "visible" })}>Tampilkan di web</button>
         <button type="button" disabled={busy} aria-pressed={hidden} className={pill(hidden)}
-          onClick={() => act({ action: "visibility", projectId: p.id, value: "hidden" })}>Sembunyikan</button>
+          onClick={() => act("visibility", { action: "visibility", projectId: p.id, value: "hidden" })}>Sembunyikan</button>
       </div>
+
+      <SaveStatus {...saving("visibility")} />
 
       {p.photos.length > 0 && (
         <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {p.photos.map((f) => (
-            <PhotoCard key={f.id} photo={f} busy={busy} onToggle={(value) => act({ action: "photo", photoId: f.id, value })} />
+            <PhotoCard key={f.id} photo={f} busy={busy} saving={saving(f.id)} onToggle={(value) => act(f.id, { action: "photo", photoId: f.id, value })} />
           ))}
         </ul>
       )}
@@ -279,7 +320,7 @@ function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { toke
         <button type="button" disabled={busy} aria-pressed={p.check === "checked"}
           className={`min-h-14 w-full rounded-lg border-2 px-4 text-base font-bold disabled:opacity-60 ${
             p.check === "checked" ? "border-ok bg-ok text-white" : "border-accent bg-surface text-accent"}`}
-          onClick={() => act({ action: "check", projectId: p.id, value: p.check !== "checked", seenAt: p.loadedAt })}>
+          onClick={() => act("check", { action: "check", projectId: p.id, value: p.check !== "checked", seenAt: p.loadedAt })}>
           Sudah dicek ✓
         </button>
         <p className="mt-1 text-center text-xs text-muted">
@@ -287,6 +328,7 @@ function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { toke
             ? `Ditandai ${new Date(p.checkedAt).toLocaleDateString("id-ID", { dateStyle: "medium" })}. Ketuk lagi untuk membatalkan.`
             : "Ketuk setelah Anda memeriksa proyek ini."}
         </p>
+        <SaveStatus {...saving("check")} />
       </div>
       {progress && <p role="status" className="mt-2 text-sm text-muted">{progress}</p>}
       {error && <p role="alert" className="mt-2 rounded bg-danger/15 p-2 text-sm text-danger">{error}</p>}
