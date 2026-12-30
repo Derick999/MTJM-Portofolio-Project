@@ -4,7 +4,7 @@ import { revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { PHOTO_BUCKET } from "@/lib/supabase";
 import { processPhoto } from "@/lib/review/image";
-import { MAX_UPLOAD_BYTES, STAGING_BUCKET, UPLOAD_TYPES } from "@/lib/review/shared";
+import { CHECKED, MAX_UPLOAD_BYTES, NOTE_DONE, NOTE_MAX, NOTE_OPEN, STAGING_BUCKET, UNCHECKED, UPLOAD_TYPES } from "@/lib/review/shared";
 import {
   checkPin, findToken, inScope, isUnlocked, loadReviewProjects, pinCookieName, pinCookieValue, publicUrl, serviceClient, thumbOf, writeLog,
 } from "@/lib/review/server";
@@ -59,7 +59,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // "Hapus dari web" / "Tampilkan lagi": hanya mengubah status, file dan barisnya tetap ada
   if (body.action === "photo") {
     const value = text("value");
-    const note = text("note").trim().slice(0, 500);
     if (value !== "hide" && value !== "show") return fail("Pilihan tidak sah.");
     const { data: photo } = await sb.from("project_photos").select("id,project_id,staging_path,admin_locked").eq("id", text("photoId")).maybeSingle();
     if (!photo || !inScope(token, photo.project_id)) return fail("Foto tidak ditemukan.", 404);
@@ -67,13 +66,50 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (photo.staging_path || photo.admin_locked) return fail("Foto ini hanya bisa diputuskan oleh admin.", 403);
     const { error } = await sb
       .from("project_photos")
-      .update({ review_status: value === "show" ? "approved" : "rejected", review_note: note || null, reviewed_at: now, owner_reviewed_at: now })
+      .update({ review_status: value === "show" ? "approved" : "rejected", reviewed_at: now, owner_reviewed_at: now })
       .eq("id", photo.id);
     if (error) return fail("Perubahan gagal disimpan.", 500);
     const decision = value === "show" ? "restore_photo" : "hide_photo";
-    await writeLog(sb, { token_id: token.id, project_id: photo.project_id, photo_id: photo.id, decision, note });
+    await writeLog(sb, { token_id: token.id, project_id: photo.project_id, photo_id: photo.id, decision });
     refreshPublic();
     return updated(photo.project_id);
+  }
+
+  // Catatan pemilik per proyek; tidak mengubah data proyek.
+  if (body.action === "note") {
+    const projectId = text("projectId");
+    const note = text("note");
+    if (!inScope(token, projectId)) return fail("Proyek di luar cakupan tautan.", 403);
+    if (note.length > NOTE_MAX) return fail(`Catatan maksimal ${NOTE_MAX} karakter.`);
+    const { data: exists } = await sb.from("projects").select("id").eq("id", projectId).maybeSingle();
+    if (!exists) return fail("Proyek tidak ditemukan.", 404);
+    const { data: rows, error: readError } = await sb.from("photo_review_log").select("id,note")
+      .eq("project_id", projectId).in("decision", [NOTE_OPEN, NOTE_DONE]).order("created_at", { ascending: false }).limit(1);
+    if (readError) return fail("Catatan gagal disimpan.", 500);
+    const old = rows?.[0];
+    // teks sama (mis. kirim ulang) dibiarkan, supaya catatan yang sudah ditangani tidak muncul lagi
+    if ((old?.note ?? "") !== note) {
+      const row = { token_id: token.id, project_id: projectId, decision: NOTE_OPEN, note, created_at: now };
+      const { error } = old
+        ? await sb.from("photo_review_log").update(row).eq("id", old.id)
+        : await sb.from("photo_review_log").insert(row);
+      if (error) return fail("Catatan gagal disimpan.", 500);
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  // Tanda "sudah dicek" HANYA dari tombolnya sendiri, tidak pernah otomatis.
+  if (body.action === "check") {
+    const projectId = text("projectId");
+    if (!inScope(token, projectId)) return fail("Proyek di luar cakupan tautan.", 403);
+    if (typeof body.value !== "boolean") return fail("Pilihan tidak sah.");
+    const { data: exists } = await sb.from("projects").select("id").eq("id", projectId).maybeSingle();
+    if (!exists) return fail("Proyek tidak ditemukan.", 404);
+    const { error } = await sb.from("photo_review_log").insert({
+      token_id: token.id, project_id: projectId, decision: body.value ? CHECKED : UNCHECKED, note: text("seenAt") || null,
+    });
+    if (error) return fail("Status gagal disimpan.", 500);
+    return updated(projectId);
   }
 
   if (body.action === "upload-url") {

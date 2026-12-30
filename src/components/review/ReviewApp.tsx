@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { matchesAll, searchTokens } from "@/lib/admin-search";
 import { getSupabase } from "@/lib/supabase";
 import {
-  completeness, COMPLETENESS_LABEL, MAX_FILES_PER_UPLOAD, MAX_UPLOAD_BYTES, STAGING_BUCKET, UPLOAD_TYPES,
+  CHECK_LABEL, completeness, COMPLETENESS_LABEL, MAX_FILES_PER_UPLOAD, MAX_UPLOAD_BYTES, NOTE_MAX, STAGING_BUCKET, UPLOAD_TYPES,
   type ReviewPhoto, type ReviewProject,
 } from "@/lib/review/shared";
 
@@ -50,8 +50,8 @@ const pill = (on: boolean) =>
   `min-h-11 rounded-full border px-4 text-sm font-semibold ${on ? "border-accent bg-accent text-white" : "border-line bg-surface text-muted hover:text-ink"}`;
 const BADGE = { none: "bg-danger/15 text-danger", has: "bg-ok/15 text-ok" };
 
-function PhotoCard({ photo, onToggle, busy }: { photo: ReviewPhoto; busy: boolean; onToggle: (value: "hide" | "show", note: string) => void }) {
-  const [note, setNote] = useState(photo.note);
+function PhotoCard({ photo, onToggle, busy }: { photo: ReviewPhoto; busy: boolean; onToggle: (value: "hide" | "show") => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const live = photo.status === "approved" && !photo.staged;
   const reason = photo.staged
     ? photo.status === "rejected" ? "Ditolak admin" : "Menunggu persetujuan admin"
@@ -68,24 +68,129 @@ function PhotoCard({ photo, onToggle, busy }: { photo: ReviewPhoto; busy: boolea
           {reason && <span className="block font-normal text-muted">{reason}</span>}
         </p>
         {!reason && (
-          <>
-            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Catatan" aria-label="Catatan foto (opsional)"
-              className="w-full rounded border border-line bg-surface-2 px-2 py-1.5 text-base" />
-            <button type="button" disabled={busy} className={`w-full !px-2 ${pill(false)} ${live ? "!text-danger" : "!text-accent"}`}
-              onClick={() => {
-                if (live && !window.confirm("Hapus foto ini dari web? Foto tidak dihapus permanen dan bisa ditampilkan lagi.")) return;
-                onToggle(live ? "hide" : "show", note);
-              }}>
-              {live ? "Hapus dari web" : "Tampilkan lagi"}
-            </button>
-          </>
+          <button type="button" disabled={busy} className={`w-full !px-2 ${pill(false)} ${live ? "!text-danger" : "!text-accent"}`}
+            onClick={() => (live ? dialog.current?.showModal() : onToggle("show"))}>
+            {live ? "Hapus dari web" : "Tampilkan lagi"}
+          </button>
         )}
       </div>
+      <dialog ref={dialog} aria-label="Hapus foto dari web" className="m-auto w-[min(20rem,90vw)] rounded-lg border border-line bg-surface p-4 text-ink backdrop:bg-black/60">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={photo.thumb} alt="Foto yang akan dihapus" loading="lazy" className="max-h-[50dvh] w-full rounded bg-surface-2 object-contain" />
+        <p className="mt-3 text-center font-semibold">Hapus foto ini dari web?</p>
+        <div className="mt-3 flex gap-2">
+          <button type="button" autoFocus className={`flex-1 ${pill(false)}`} onClick={() => dialog.current?.close()}>Tidak</button>
+          <button type="button" className="min-h-11 flex-1 rounded-full bg-danger px-4 text-sm font-semibold text-white"
+            onClick={() => { dialog.current?.close(); onToggle("hide"); }}>Ya, hapus</button>
+        </div>
+      </dialog>
     </li>
   );
 }
 
-function ProjectCard({ token, project: p, autoPublish, onChange }: { token: string; project: ReviewProject; autoPublish: boolean; onChange: (p: ReviewProject) => void }) {
+/** Simpan otomatis. Teks yang belum terkirim dititipkan di localStorage sampai server menerimanya. */
+function ProjectNote({ token, project }: { token: string; project: ReviewProject }) {
+  const key = `review-note:${project.id}`;
+  const [text, setText] = useState(project.note);
+  const [status, setStatus] = useState<"" | "saving" | "saved" | "error">("");
+  const [dirty, setDirty] = useState(false);
+  const latest = useRef(project.note);
+  const saved = useRef(project.note);
+  const sending = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+
+  const draft = useCallback((value: string | null) => {
+    try {
+      if (value === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, value);
+    } catch {
+      // penyimpanan browser tidak tersedia (mis. mode privat): peringatan tutup halaman tetap berlaku
+    }
+  }, [key]);
+
+  // satu pengiriman sekaligus; ketikan yang masuk selama mengirim disusulkan setelahnya
+  const save = useCallback(async () => {
+    window.clearTimeout(timer.current);
+    if (sending.current) return;
+    sending.current = true;
+    while (latest.current !== saved.current) {
+      const value = latest.current;
+      setStatus("saving");
+      try {
+        await call(token, { action: "note", projectId: project.id, note: value });
+        saved.current = value;
+        if (latest.current === value) setStatus("saved");
+      } catch {
+        setStatus("error");
+        sending.current = false;
+        return;
+      }
+    }
+    sending.current = false;
+    draft(null);
+    setDirty(false);
+  }, [token, project.id, draft]);
+
+  const change = (value: string) => {
+    latest.current = value;
+    setText(value);
+    setDirty(true);
+    setStatus((s) => (s === "saved" ? "" : s));
+    draft(value);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(save, 1000);
+  };
+
+  // lanjutkan catatan yang belum sempat terkirim pada kunjungan sebelumnya
+  useEffect(() => {
+    const restore = window.setTimeout(() => {
+      let kept: string | null = null;
+      try {
+        kept = window.localStorage.getItem(key);
+      } catch {}
+      if (kept === null || kept === saved.current) return;
+      latest.current = kept;
+      setText(kept);
+      setDirty(true);
+      save();
+    }, 0);
+    return () => window.clearTimeout(restore);
+  }, [key, save]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("online", save);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("online", save);
+    };
+  }, [dirty, save]);
+
+  return (
+    <div className="mt-3">
+      <label className="block text-sm font-semibold">
+        Catatan
+        <textarea value={text} maxLength={NOTE_MAX} rows={3} placeholder="Nama proyek salah? Tulis yang benar di sini"
+          onChange={(e) => change(e.target.value)} onBlur={save}
+          className="mt-1 w-full rounded border border-line bg-surface-2 px-3 py-2 text-base font-normal" />
+      </label>
+      <p role="status" className={`flex min-h-5 flex-wrap items-center gap-2 text-xs ${status === "error" ? "text-danger" : "text-muted"}`}>
+        {status === "saving" && "Menyimpan..."}
+        {status === "saved" && "Tersimpan ✓"}
+        {status === "error" && (
+          <>
+            Belum tersimpan
+            <button type="button" onClick={save} className="min-h-9 rounded-full border border-danger/50 px-3 font-semibold">Coba lagi</button>
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
+function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { token: string; shown: boolean; project: ReviewProject; autoPublish: boolean; onChange: (p: ReviewProject) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState("");
@@ -128,7 +233,7 @@ function ProjectCard({ token, project: p, autoPublish, onChange }: { token: stri
   };
 
   return (
-    <li className="rounded-lg border border-line bg-surface p-4">
+    <li hidden={!shown} className="rounded-lg border border-line bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold leading-snug">{p.name}</h2>
@@ -145,13 +250,12 @@ function ProjectCard({ token, project: p, autoPublish, onChange }: { token: stri
           onClick={() => act({ action: "visibility", projectId: p.id, value: "visible" })}>Tampilkan di web</button>
         <button type="button" disabled={busy} aria-pressed={hidden} className={pill(hidden)}
           onClick={() => act({ action: "visibility", projectId: p.id, value: "hidden" })}>Sembunyikan</button>
-        <span className="text-xs text-muted">{p.reviewed ? "Sudah direview" : "Belum direview"}</span>
       </div>
 
       {p.photos.length > 0 && (
         <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {p.photos.map((f) => (
-            <PhotoCard key={f.id} photo={f} busy={busy} onToggle={(value, note) => act({ action: "photo", photoId: f.id, value, note })} />
+            <PhotoCard key={f.id} photo={f} busy={busy} onToggle={(value) => act({ action: "photo", photoId: f.id, value })} />
           ))}
         </ul>
       )}
@@ -167,6 +271,23 @@ function ProjectCard({ token, project: p, autoPublish, onChange }: { token: stri
           </span>
         </div>
       )}
+      <ProjectNote token={token} project={p} />
+      <div className="mt-2">
+        {p.check === "recheck" && (
+          <p className="mb-1 text-sm font-semibold text-amber-800">{CHECK_LABEL.recheck}: ada foto baru atau foto ditampilkan lagi.</p>
+        )}
+        <button type="button" disabled={busy} aria-pressed={p.check === "checked"}
+          className={`min-h-14 w-full rounded-lg border-2 px-4 text-base font-bold disabled:opacity-60 ${
+            p.check === "checked" ? "border-ok bg-ok text-white" : "border-accent bg-surface text-accent"}`}
+          onClick={() => act({ action: "check", projectId: p.id, value: p.check !== "checked", seenAt: p.loadedAt })}>
+          Sudah dicek ✓
+        </button>
+        <p className="mt-1 text-center text-xs text-muted">
+          {p.check === "checked" && p.checkedAt
+            ? `Ditandai ${new Date(p.checkedAt).toLocaleDateString("id-ID", { dateStyle: "medium" })}. Ketuk lagi untuk membatalkan.`
+            : "Ketuk setelah Anda memeriksa proyek ini."}
+        </p>
+      </div>
       {progress && <p role="status" className="mt-2 text-sm text-muted">{progress}</p>}
       {error && <p role="alert" className="mt-2 rounded bg-danger/15 p-2 text-sm text-danger">{error}</p>}
     </li>
@@ -177,7 +298,7 @@ const FILTERS = [
   { id: "all", label: "Semua" },
   { id: "has", label: "Sudah ada foto" },
   { id: "lacking", label: "Belum ada foto" },
-  { id: "unreviewed", label: "Belum direview" },
+  { id: "unchecked", label: "Belum dicek" },
 ] as const;
 
 export function ReviewApp({ token, initial, autoPublish }: { token: string; initial: ReviewProject[]; autoPublish: boolean }) {
@@ -187,7 +308,7 @@ export function ReviewApp({ token, initial, autoPublish }: { token: string; init
   // daftar yang cocok dengan filter dikunci per pilihan, supaya kartu tidak hilang saat baru saja direview
   const [kept, setKept] = useState<Set<string>>(new Set());
   const matches = (p: ReviewProject, f: string) =>
-    f === "all" || (f === "unreviewed" ? !p.reviewed : completeness(p.photos) === (f === "has" ? "has" : "none"));
+    f === "all" || (f === "unchecked" ? p.check !== "checked" : completeness(p.photos) === (f === "has" ? "has" : "none"));
   const tokens = searchTokens(query);
   const shown = projects.filter(
     (p) => (matches(p, filter) || kept.has(p.id)) && matchesAll([p.name, p.city, p.province, String(p.year)], tokens),
@@ -197,6 +318,12 @@ export function ReviewApp({ token, initial, autoPublish }: { token: string; init
     <div className="mx-auto w-full max-w-4xl px-4 py-6">
       <h1 className="text-3xl font-bold">Review <span className="text-accent">Foto Proyek</span></h1>
       <p className="mt-1 text-sm text-muted">Pilih proyek yang ditampilkan, hapus foto yang tidak layak dari web, dan unggah foto yang kurang. Tidak ada yang terhapus permanen.</p>
+      <p role="status" className="mt-3 font-semibold">
+        {projects.filter((p) => p.check === "checked").length} dari {projects.length} proyek sudah dicek
+      </p>
+      <div aria-hidden className="mt-1 h-2 overflow-hidden rounded-full bg-line">
+        <div className="h-full bg-ok" style={{ width: `${(100 * projects.filter((p) => p.check === "checked").length) / (projects.length || 1)}%` }} />
+      </div>
       <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nama, kota, provinsi, atau tahun..." aria-label="Cari proyek"
         className="mt-4 w-full rounded border border-line bg-surface px-3 py-2.5 text-base" />
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -210,8 +337,8 @@ export function ReviewApp({ token, initial, autoPublish }: { token: string; init
       </div>
       {shown.length === 0 && <p className="mt-4 rounded border border-dashed border-line p-8 text-center text-muted">Tidak ada proyek yang cocok</p>}
       <ul className="mt-4 space-y-3">
-        {shown.map((p) => (
-          <ProjectCard key={p.id} token={token} project={p} autoPublish={autoPublish}
+        {projects.map((p) => (
+          <ProjectCard key={p.id} token={token} project={p} autoPublish={autoPublish} shown={shown.includes(p)}
             onChange={(next) => {
               setKept((k) => new Set(k).add(next.id));
               setProjects((all) => all.map((x) => (x.id === next.id ? next : x)));

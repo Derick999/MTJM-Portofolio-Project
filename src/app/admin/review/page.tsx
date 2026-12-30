@@ -7,7 +7,7 @@ import { matchesAll, searchTokens } from "@/lib/admin-search";
 import { adminListHref } from "@/lib/admin-list-url";
 import { realPhotos } from "@/lib/display";
 import { fetchProjects } from "@/lib/projects";
-import { completeness, COMPLETENESS_LABEL, type Completeness, type ReviewPhoto, type Visibility } from "@/lib/review/shared";
+import { CHECK_LABEL, completeness, COMPLETENESS_LABEL, type CheckState, type Completeness, type ReviewPhoto, type Visibility } from "@/lib/review/shared";
 import { getSupabase } from "@/lib/supabase";
 import type { Project } from "@/lib/types";
 
@@ -20,7 +20,24 @@ interface Token {
   expires_at: string;
   state: "Aktif" | "Kedaluwarsa" | "Dicabut";
 }
+interface Note {
+  id: string;
+  projectId: string;
+  project: string;
+  tokenId: string | null;
+  note: string;
+  at: string;
+  done: boolean;
+}
+interface Check {
+  projectId: string;
+  project: string;
+  state: CheckState;
+  at: string | null;
+}
 interface Overview {
+  notes: Note[];
+  checks: Check[];
   tokens: Token[];
   photos: (ReviewPhoto & { project: string })[];
   path?: string;
@@ -166,6 +183,68 @@ function CreateLink({ projects, busy, onCreate }: { projects: Project[]; busy: b
   );
 }
 
+function Notes({ notes, tokens, busy, onDone }: { notes: Note[]; tokens: Token[]; busy: boolean; onDone: (n: Note) => void }) {
+  const open = notes.filter((n) => !n.done);
+  const done = notes.filter((n) => n.done);
+  const item = (n: Note) => (
+    <li key={n.id} className="rounded-lg border border-line bg-surface p-3 text-sm">
+      <p className="font-semibold">{n.project}</p>
+      <p className="mt-1 whitespace-pre-wrap break-words">{n.note}</p>
+      <p className="mt-1 text-xs text-muted">
+        {new Date(n.at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
+        {tokens.find((t) => t.id === n.tokenId) ? ` · ${tokens.find((t) => t.id === n.tokenId)!.label}` : ""}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Link href={`/admin/proyek/${n.projectId}`} className="text-accent hover:underline">Edit proyek</Link>
+        {!n.done && <button type="button" disabled={busy} onClick={() => onDone(n)} className="btn btn-outline !min-h-9 !px-3 !py-1 text-xs">Sudah ditangani</button>}
+      </div>
+    </li>
+  );
+  return (
+    <section className="mt-6">
+      <h2 className="text-lg font-bold">Catatan pemilik ({open.length} belum ditangani)</h2>
+      <ul className="mt-2 space-y-2">{open.map(item)}</ul>
+      {done.length > 0 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-sm font-semibold">Sudah ditangani ({done.length})</summary>
+          <ul className="mt-2 space-y-2">{done.map(item)}</ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+const CHECK_COLOR: Record<CheckState, string> = { unchecked: "text-muted", checked: "text-ok", recheck: "text-amber-800" };
+
+function Checks({ checks }: { checks: Check[] }) {
+  const [filter, setFilter] = useState<CheckState | "all">("all");
+  const count = (f: CheckState | "all") => checks.filter((c) => f === "all" || c.state === f).length;
+  const shown = checks.filter((c) => filter === "all" || c.state === filter);
+  return (
+    <section className="mt-6">
+      <h2 className="text-lg font-bold">Status pengecekan ({count("checked")} dari {checks.length} sudah dicek)</h2>
+      <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Filter status pengecekan">
+        {(["all", "unchecked", "checked", "recheck"] as const).map((f) => (
+          <button key={f} type="button" aria-pressed={filter === f} className={chip(filter === f)} onClick={() => setFilter(f)}>
+            {f === "all" ? "Semua" : CHECK_LABEL[f]} ({count(f)})
+          </button>
+        ))}
+      </div>
+      <ul className="mt-2 max-h-80 divide-y divide-line overflow-y-auto rounded-lg border border-line bg-surface px-3 text-sm">
+        {shown.map((c) => (
+          <li key={c.projectId} className="flex flex-wrap justify-between gap-x-3 py-2">
+            <Link href={`/admin/proyek/${c.projectId}`} className="text-accent hover:underline">{c.project}</Link>
+            <span className={`text-xs font-semibold ${CHECK_COLOR[c.state]}`}>
+              {CHECK_LABEL[c.state]}{c.at ? ` · ${new Date(c.at).toLocaleDateString("id-ID", { dateStyle: "medium" })}` : ""}
+            </span>
+          </li>
+        ))}
+        {!shown.length && <li className="py-2 text-muted">Tidak ada proyek.</li>}
+      </ul>
+    </section>
+  );
+}
+
 function ReviewAdmin() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [data, setData] = useState<Overview | null>(null);
@@ -216,6 +295,10 @@ function ReviewAdmin() {
         <Link href={adminListHref()} className="text-sm text-muted hover:text-ink">&larr; Kembali ke daftar</Link>
       </div>
       {error && <p role="alert" className="mt-4 rounded bg-danger/15 p-3 text-sm text-danger">{error}</p>}
+
+      <Notes notes={data?.notes ?? []} tokens={data?.tokens ?? []} busy={busy} onDone={(n) => run({ action: "note-done", id: n.id, at: n.at })} />
+
+      <Checks checks={data?.checks ?? []} />
 
       <h2 className="mt-6 text-lg font-bold">Tautan review</h2>
       {link && (

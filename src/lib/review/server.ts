@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { publicText } from "@/lib/display";
 import { PHOTO_BUCKET } from "@/lib/supabase";
-import { STAGING_BUCKET, type ReviewPhoto, type ReviewProject, type ReviewStatus, type Visibility } from "./shared";
+import { CHECKED, NOTE_DONE, NOTE_OPEN, STAGING_BUCKET, UNCHECKED, type CheckState, type ReviewPhoto, type ReviewProject, type ReviewStatus, type Visibility } from "./shared";
 
 const serviceKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 
@@ -85,6 +85,7 @@ export interface PhotoDbRow {
   staging_path: string | null;
   admin_locked: boolean;
   reviewed_at: string | null;
+  created_at: string | null;
 }
 
 /** staging_path menyimpan file penuh; thumbnail selalu "<id>_thumb.webp" di sebelahnya. */
@@ -124,15 +125,52 @@ interface ProjectDbRow {
   description: string;
   status_data: string;
   owner_visibility: Visibility;
-  owner_reviewed_at: string | null;
   project_photos: PhotoDbRow[];
+}
+
+export interface LogRow {
+  id: string;
+  project_id: string;
+  token_id: string | null;
+  decision: string;
+  note: string | null;
+  created_at: string;
+}
+
+/** Baris log jenis tertentu, terbaru dulu. Diambil per halaman karena satu permintaan dibatasi 1000 baris. */
+export async function readLog(sb: SupabaseClient, decisions: string[], projectId?: string): Promise<LogRow[]> {
+  const all: LogRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    let query = sb.from("photo_review_log").select("id,project_id,token_id,decision,note,created_at").in("decision", decisions)
+      .order("created_at", { ascending: false }).order("id").range(from, from + 999);
+    if (projectId) query = query.eq("project_id", projectId);
+    const { data, error } = await query;
+    if (error) throw new Error("Log review gagal dimuat.");
+    all.push(...(data as LogRow[]));
+    if (data.length < 1000) return all;
+  }
+}
+
+/** "admin_approve" = foto diterbitkan atau ditampilkan lagi oleh admin. */
+export const CHECK_DECISIONS = [CHECKED, UNCHECKED, "admin_approve"];
+
+/** `log` = baris satu proyek, terbaru dulu. */
+export function checkState(log: LogRow[], photos: { created_at: string | null }[]): { state: CheckState; at: string | null } {
+  const last = log.find((l) => l.decision === CHECKED || l.decision === UNCHECKED);
+  if (last?.decision !== CHECKED) return { state: "unchecked", at: null };
+  // `note` menyimpan waktu data yang dilihat pemilik saat menekan tombol
+  const seen = Math.min(Date.parse(last.note ?? "") || Infinity, Date.parse(last.created_at));
+  const changed =
+    photos.some((p) => p.created_at && Date.parse(p.created_at) > seen) ||
+    log.some((l) => l.decision === "admin_approve" && Date.parse(l.created_at) > seen);
+  return { state: changed ? "recheck" : "checked", at: last.created_at };
 }
 
 /** Proyek dalam cakupan token (atau satu proyek saja). Tidak menyertakan catatan internal. */
 export async function loadReviewProjects(sb: SupabaseClient, t: TokenRow, only?: string): Promise<ReviewProject[]> {
   let query = sb
     .from("projects")
-    .select("id,name,city,province,year,description,status_data,owner_visibility,owner_reviewed_at,project_photos(*)")
+    .select("id,name,city,province,year,description,status_data,owner_visibility,project_photos(*)")
     .order("year", { ascending: false })
     .order("name");
   if (only) query = query.eq("id", only);
@@ -143,8 +181,12 @@ export async function loadReviewProjects(sb: SupabaseClient, t: TokenRow, only?:
   // satu panggilan signed URL untuk semua foto staging
   const photos = await toReviewPhotos(sb, rows.flatMap((p) => p.project_photos));
   const byId = new Map(photos.map((p) => [p.id, p]));
+  const loadedAt = new Date().toISOString();
+  const log = await readLog(sb, [NOTE_OPEN, NOTE_DONE, ...CHECK_DECISIONS], only);
   return rows.map((p) => {
     const own = [...p.project_photos].sort((a, b) => a.sort_order - b.sort_order).map((r) => byId.get(r.id)!);
+    const mine = log.filter((l) => l.project_id === p.id);
+    const { state, at } = checkState(mine, p.project_photos);
     return {
       id: p.id,
       name: p.name,
@@ -154,7 +196,10 @@ export async function loadReviewProjects(sb: SupabaseClient, t: TokenRow, only?:
       description: publicText(p.description),
       draft: p.status_data !== "published",
       visibility: p.owner_visibility,
-      reviewed: Boolean(p.owner_reviewed_at), // pemilik sudah memilih tampil/sembunyi
+      check: state,
+      checkedAt: at,
+      loadedAt,
+      note: mine.find((l) => l.decision === NOTE_OPEN || l.decision === NOTE_DONE)?.note ?? "",
       photos: own,
     };
   });

@@ -1,9 +1,9 @@
 // Kelola tautan review dan moderasi foto. Hanya admin yang sedang login.
 import { NextResponse } from "next/server";
 import { PHOTO_BUCKET } from "@/lib/supabase";
-import { STAGING_BUCKET } from "@/lib/review/shared";
+import { NOTE_DONE, NOTE_OPEN, STAGING_BUCKET } from "@/lib/review/shared";
 import {
-  hashPin, isAdminRequest, newToken, publicUrl, serviceClient, thumbOf, toReviewPhotos, writeLog, type PhotoDbRow,
+  CHECK_DECISIONS, checkState, hashPin, isAdminRequest, newToken, publicUrl, readLog, serviceClient, thumbOf, toReviewPhotos, writeLog, type PhotoDbRow,
 } from "@/lib/review/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -37,6 +37,31 @@ async function cleanup(sb: SupabaseClient) {
   if (orphans.length) await staging.remove(orphans);
 }
 
+/** Catatan pemilik dan status "sudah dicek" per proyek. Tersimpan di log, jadi tetap ada walau tautannya sudah tidak berlaku. */
+async function projectReviews(sb: SupabaseClient) {
+  const log = await readLog(sb, [NOTE_OPEN, NOTE_DONE, ...CHECK_DECISIONS]);
+  const projects = await sb.from("projects").select("id,name,year,project_photos(created_at)").order("year", { ascending: false }).order("name");
+  if (projects.error) throw new Error("Data proyek gagal dimuat.");
+  const rows = projects.data as { id: string; name: string; year: number; project_photos: { created_at: string | null }[] }[];
+  const names = new Map(rows.map((p) => [p.id, `${p.name} (${p.year})`]));
+  const byProject = new Map<string, typeof log>();
+  for (const l of log) byProject.set(l.project_id, [...(byProject.get(l.project_id) ?? []), l]);
+  return {
+    notes: log
+      .filter((n) => (n.decision === NOTE_OPEN || n.decision === NOTE_DONE) && names.has(n.project_id) && n.note?.trim())
+      .map((n) => ({
+        id: n.id,
+        projectId: n.project_id,
+        project: names.get(n.project_id)!,
+        tokenId: n.token_id,
+        note: n.note!,
+        at: n.created_at,
+        done: n.decision === NOTE_DONE,
+      })),
+    checks: rows.map((p) => ({ projectId: p.id, project: names.get(p.id)!, ...checkState(byProject.get(p.id) ?? [], p.project_photos) })),
+  };
+}
+
 async function overview(sb: SupabaseClient) {
   const tokens = await sb.from("review_tokens").select("id,label,pin_hash,project_ids,auto_publish,expires_at,revoked_at,created_at").order("created_at", { ascending: false });
   if (tokens.error) throw new Error("Tabel review belum ada. Jalankan supabase/migrations/006_photo_review.sql.");
@@ -45,6 +70,7 @@ async function overview(sb: SupabaseClient) {
   const rows = photos.data as unknown as (PhotoDbRow & { projects: { name: string; year: number } | null })[];
   const views = new Map((await toReviewPhotos(sb, rows)).map((p) => [p.id, p]));
   return {
+    ...(await projectReviews(sb)),
     tokens: tokens.data.map(({ pin_hash, ...t }) => ({
       ...t,
       has_pin: Boolean(pin_hash),
@@ -90,6 +116,14 @@ export async function POST(request: Request) {
     if (body.action === "revoke") {
       const { error } = await sb.from("review_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", String(body.id));
       if (error) return fail("Tautan gagal dicabut.", 500);
+      return NextResponse.json(await overview(sb));
+    }
+
+    if (body.action === "note-done") {
+      // `at` = versi yang dilihat admin: bila pemilik sudah mengubahnya, biarkan tetap belum ditangani
+      const { error } = await sb.from("photo_review_log").update({ decision: NOTE_DONE })
+        .eq("id", String(body.id)).eq("created_at", String(body.at)).eq("decision", NOTE_OPEN);
+      if (error) return fail("Catatan gagal ditandai.", 500);
       return NextResponse.json(await overview(sb));
     }
 
