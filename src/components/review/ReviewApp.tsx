@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { GROUPS } from "@/config/services";
+import { translator } from "@/i18n";
 import { matchesAll, searchTokens } from "@/lib/admin-search";
+import { matchesService } from "@/lib/filters";
 import { getSupabase } from "@/lib/supabase";
 import {
   CHECK_LABEL, completeness, COMPLETENESS_LABEL, MAX_FILES_PER_UPLOAD, MAX_UPLOAD_BYTES, NOTE_MAX, STAGING_BUCKET, UPLOAD_TYPES,
@@ -277,6 +280,9 @@ function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { toke
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold leading-snug">{p.name}</h2>
           <p className="text-xs text-muted">{[p.city, p.province].filter(Boolean).join(", ")} · {p.year}</p>
+          {(p.owner || p.customer || p.client) && (
+            <p className="text-xs text-muted">{[...new Set([p.owner, p.customer].filter(Boolean))].join(" · ") || p.client}</p>
+          )}
         </div>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${BADGE[state]}`}>{COMPLETENESS_LABEL[state]}</span>
       </div>
@@ -343,46 +349,139 @@ const FILTERS = [
   { id: "unchecked", label: "Belum dicek" },
 ] as const;
 
+interface View {
+  query: string;
+  filter: (typeof FILTERS)[number]["id"];
+  year: string;
+  service: string;
+  open: boolean;
+  /** Kartu yang baru diubah: tetap tampil walau sudah tidak cocok dengan filter. */
+  kept: string[];
+}
+const EMPTY: View = { query: "", filter: "all", year: "", service: "", open: false, kept: [] };
+const select = "mt-1 min-h-12 w-full rounded border border-line bg-surface px-3 text-base";
+const t = translator("id");
+
 export function ReviewApp({ token, initial, autoPublish }: { token: string; initial: ReviewProject[]; autoPublish: boolean }) {
   const [projects, setProjects] = useState(initial);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
-  // daftar yang cocok dengan filter dikunci per pilihan, supaya kartu tidak hilang saat baru saja direview
-  const [kept, setKept] = useState<Set<string>>(new Set());
-  const matches = (p: ReviewProject, f: string) =>
+  const [view, setView] = useState<View>(EMPTY);
+  const [restored, setRestored] = useState(false);
+  const scrollTo = useRef(0);
+  // awalan token saja: cukup untuk membedakan tautan tanpa menyimpan tautannya
+  const key = `review-view:${token.slice(0, 8)}`;
+  const change = (next: Partial<View>) => setView((v) => ({ ...v, kept: [], ...next }));
+
+  const years = [...new Set(projects.map((p) => p.year))].sort((a, b) => b - a);
+  const services = GROUPS.filter((g) => projects.some((p) => matchesService(p, g.slug)));
+
+  // pulihkan pilihan dan posisi scroll setelah halaman dimuat ulang (per tab)
+  useEffect(() => {
+    window.history.scrollRestoration = "manual";
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = JSON.parse(window.sessionStorage.getItem(key) ?? "null") as (View & { scroll: number }) | null;
+        if (saved) {
+          scrollTo.current = saved.scroll;
+          setView({ ...EMPTY, ...saved });
+        }
+      } catch {}
+      setRestored(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [key]);
+
+  useEffect(() => {
+    if (!restored) return;
+    // setelah daftar tersaring tergambar, baru kembali ke posisi semula
+    if (scrollTo.current) window.scrollTo(0, scrollTo.current);
+    scrollTo.current = 0;
+    const save = () => {
+      try {
+        window.sessionStorage.setItem(key, JSON.stringify({ ...view, scroll: window.scrollY }));
+      } catch {}
+    };
+    save();
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, [restored, view, key]);
+
+  const matchesStatus = (p: ReviewProject, f: View["filter"]) =>
     f === "all" || (f === "unchecked" ? p.check !== "checked" : completeness(p.photos) === (f === "has" ? "has" : "none"));
-  const tokens = searchTokens(query);
-  const shown = projects.filter(
-    (p) => (matches(p, filter) || kept.has(p.id)) && matchesAll([p.name, p.city, p.province, String(p.year)], tokens),
+  // pilihan tersimpan yang sudah tidak ada dalam cakupan diabaikan
+  const year = years.some((y) => String(y) === view.year) ? view.year : "";
+  const service = services.some((g) => g.slug === view.service) ? view.service : "";
+  const tokens = searchTokens(view.query);
+  const found = projects.filter(
+    (p) =>
+      (!year || String(p.year) === year) &&
+      (!service || matchesService(p, service)) &&
+      matchesAll([p.name, p.owner, p.customer, p.client, p.city, p.province, String(p.year)], tokens),
   );
+  const shown = new Set(found.filter((p) => matchesStatus(p, view.filter) || view.kept.includes(p.id)).map((p) => p.id));
+  const active = [view.filter !== "all", year, service].filter(Boolean).length;
+  const dirty = active > 0 || view.query !== "";
+  const checked = projects.filter((p) => p.check === "checked").length;
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6">
       <h1 className="text-3xl font-bold">Review <span className="text-accent">Foto Proyek</span></h1>
       <p className="mt-1 text-sm text-muted">Pilih proyek yang ditampilkan, hapus foto yang tidak layak dari web, dan unggah foto yang kurang. Tidak ada yang terhapus permanen.</p>
-      <p role="status" className="mt-3 font-semibold">
-        {projects.filter((p) => p.check === "checked").length} dari {projects.length} proyek sudah dicek
-      </p>
+      <p role="status" className="mt-3 font-semibold">{checked} dari {projects.length} proyek sudah dicek</p>
       <div aria-hidden className="mt-1 h-2 overflow-hidden rounded-full bg-line">
-        <div className="h-full bg-ok" style={{ width: `${(100 * projects.filter((p) => p.check === "checked").length) / (projects.length || 1)}%` }} />
+        <div className="h-full bg-ok" style={{ width: `${(100 * checked) / (projects.length || 1)}%` }} />
       </div>
-      <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nama, kota, provinsi, atau tahun..." aria-label="Cari proyek"
-        className="mt-4 w-full rounded border border-line bg-surface px-3 py-2.5 text-base" />
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {FILTERS.map((f) => (
-          <button key={f.id} type="button" aria-pressed={filter === f.id} className={pill(filter === f.id)}
-            onClick={() => { setFilter(f.id); setKept(new Set()); }}>
-            {f.label} ({projects.filter((p) => matches(p, f.id)).length})
+
+      <div className="sticky top-0 z-40 -mx-4 mt-3 border-b border-line bg-white px-4 py-2">
+        <input type="search" value={view.query} onChange={(e) => change({ query: e.target.value })} placeholder="Cari proyek, perusahaan, kota..."
+          aria-label="Cari nama proyek, owner, customer, atau kota" className="min-h-12 w-full rounded border-2 border-line bg-surface px-3 text-lg" />
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" aria-expanded={view.open} aria-controls="review-filter" onClick={() => setView((v) => ({ ...v, open: !v.open }))}
+            className="min-h-12 rounded-full border-2 border-accent bg-surface px-4 text-base font-bold text-accent sm:hidden">
+            {view.open ? "Tutup ▲" : `Filter${active ? ` (${active})` : ""} ▼`}
           </button>
-        ))}
-        <span role="status" className="ml-auto text-sm text-muted">{shown.length} dari {projects.length} proyek</span>
+          <span role="status" className="text-base font-semibold">{shown.size} proyek</span>
+          {dirty && (
+            <button type="button" onClick={() => change({ query: "", filter: "all", year: "", service: "" })}
+              className="ml-auto min-h-12 whitespace-nowrap px-1 text-base font-semibold text-accent underline">
+              Reset filter
+            </button>
+          )}
+        </div>
       </div>
-      {shown.length === 0 && <p className="mt-4 rounded border border-dashed border-line p-8 text-center text-muted">Tidak ada proyek yang cocok</p>}
+
+      <div id="review-filter" className={`mt-3 space-y-3 sm:block ${view.open ? "" : "hidden"}`}>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Status proyek">
+          {FILTERS.map((f) => (
+            <button key={f.id} type="button" aria-pressed={view.filter === f.id} className={`!min-h-12 !text-base ${pill(view.filter === f.id)}`}
+              onClick={() => change({ filter: f.id })}>
+              {f.label} ({found.filter((p) => matchesStatus(p, f.id)).length})
+            </button>
+          ))}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-base font-semibold">
+            Tahun
+            <select value={year} onChange={(e) => change({ year: e.target.value })} className={select}>
+              <option value="">Semua tahun</option>
+              {years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </label>
+          <label className="text-base font-semibold">
+            Jenis layanan
+            <select value={service} onChange={(e) => change({ service: e.target.value })} className={select}>
+              <option value="">Semua layanan</option>
+              {services.map((g) => <option key={g.slug} value={g.slug}>{t(`group.${g.slug}.label`)}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      {restored && shown.size === 0 && <p className="mt-4 rounded border border-dashed border-line p-8 text-center text-muted">Tidak ada proyek yang cocok</p>}
       <ul className="mt-4 space-y-3">
         {projects.map((p) => (
-          <ProjectCard key={p.id} token={token} project={p} autoPublish={autoPublish} shown={shown.includes(p)}
+          <ProjectCard key={p.id} token={token} project={p} autoPublish={autoPublish} shown={shown.has(p.id)}
             onChange={(next) => {
-              setKept((k) => new Set(k).add(next.id));
+              setView((v) => ({ ...v, kept: [...new Set([...v.kept, next.id])] }));
               setProjects((all) => all.map((x) => (x.id === next.id ? next : x)));
             }} />
         ))}

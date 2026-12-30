@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { legacyToServices } from "@/config/services";
 import { publicText } from "@/lib/display";
 import { PHOTO_BUCKET } from "@/lib/supabase";
 import { CHECKED, NOTE_DONE, NOTE_OPEN, STAGING_BUCKET, UNCHECKED, type CheckState, type ReviewPhoto, type ReviewProject, type ReviewStatus, type Visibility } from "./shared";
@@ -122,6 +123,11 @@ interface ProjectDbRow {
   city: string;
   province: string;
   year: number;
+  owner: string | null;
+  customer: string | null;
+  client: string | null;
+  category: string;
+  services: string[] | null;
   description: string;
   status_data: string;
   owner_visibility: Visibility;
@@ -170,7 +176,7 @@ export function checkState(log: LogRow[], photos: { created_at: string | null }[
 export async function loadReviewProjects(sb: SupabaseClient, t: TokenRow, only?: string): Promise<ReviewProject[]> {
   let query = sb
     .from("projects")
-    .select("id,name,city,province,year,description,status_data,owner_visibility,project_photos(*)")
+    .select("*, project_photos(*)") // hanya kolom yang dipetakan di bawah yang sampai ke browser
     .order("year", { ascending: false })
     .order("name");
   if (only) query = query.eq("id", only);
@@ -193,6 +199,10 @@ export async function loadReviewProjects(sb: SupabaseClient, t: TokenRow, only?:
       city: p.city,
       province: p.province,
       year: p.year,
+      owner: p.owner ?? "",
+      customer: p.customer ?? "",
+      client: p.client ?? "",
+      services: p.services?.length ? p.services : legacyToServices(p.category, p.name),
       description: publicText(p.description),
       draft: p.status_data !== "published",
       visibility: p.owner_visibility,

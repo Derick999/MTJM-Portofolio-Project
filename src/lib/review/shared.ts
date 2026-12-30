@@ -48,6 +48,10 @@ export interface ReviewProject {
   city: string;
   province: string;
   year: number;
+  owner: string;
+  customer: string;
+  client: string;
+  services: string[];
   description: string;
   draft: boolean;
   visibility: Visibility;
