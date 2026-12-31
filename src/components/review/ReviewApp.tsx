@@ -78,16 +78,25 @@ function SaveStatus({ busy, error, retry }: Saving) {
 
 function PhotoCard({ photo, onToggle, busy, saving }: { photo: ReviewPhoto; busy: boolean; saving: Saving; onToggle: (value: "hide" | "show") => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const zoom = useRef<HTMLDialogElement>(null);
   const live = photo.status === "approved" && !photo.staged;
   const reason = photo.staged
     ? photo.status === "rejected" ? "Ditolak admin" : "Menunggu persetujuan admin"
     : photo.locked ? "Dicabut oleh admin" : "";
   return (
     <li className="overflow-hidden rounded-lg border border-line bg-surface">
-      <a href={photo.url} target="_blank" rel="noreferrer" className="relative block aspect-[4/3] bg-surface-2">
+      <button type="button" aria-label="Perbesar foto" onClick={() => zoom.current?.showModal()} className="block aspect-square w-full bg-surface-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photo.thumb} alt="Foto proyek" loading="lazy" className={`h-full w-full object-cover ${live ? "" : "opacity-60"}`} />
-      </a>
+        <img src={photo.thumb} alt="Foto proyek" loading="lazy" className={`h-full w-full object-contain ${live ? "" : "opacity-60"}`} />
+      </button>
+      <dialog ref={zoom} aria-label="Foto ukuran besar" onClick={() => zoom.current?.close()}
+        className="m-auto max-h-none max-w-none bg-transparent p-0 backdrop:bg-black/90">
+        <div className="flex h-dvh w-screen flex-col items-center justify-center gap-3 p-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo.url} alt="Foto proyek ukuran besar" loading="lazy" className="min-h-0 w-full flex-1 object-contain" />
+          <button type="button" autoFocus className="min-h-12 rounded-full bg-white px-8 text-base font-bold text-navy">Tutup</button>
+        </div>
+      </dialog>
       <div className="space-y-2 p-2">
         <p className={`text-xs font-semibold ${live ? "text-ok" : "text-danger"}`}>
           {live ? "Tampil di web" : "Disembunyikan"}
@@ -221,6 +230,7 @@ function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { toke
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState("");
+  const [preview, setPreview] = useState("");
   const state = completeness(p.photos);
   const hidden = p.visibility === "hidden";
 
@@ -261,6 +271,10 @@ function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { toke
       try {
         for (const [i, file] of files.entries()) {
           setProgress(`Mengunggah ${i + 1} dari ${files.length}...`);
+          setPreview((old) => {
+            if (old) URL.revokeObjectURL(old);
+            return URL.createObjectURL(file);
+          });
           const { path, signature } = await call<{ path: string; signature: string }>(token, {
             action: "upload-url", projectId: p.id, type: file.type, size: file.size,
           });
@@ -270,6 +284,10 @@ function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { toke
         }
       } finally {
         setProgress("");
+        setPreview((old) => {
+          if (old) URL.revokeObjectURL(old);
+          return "";
+        });
       }
     });
   };
@@ -318,6 +336,12 @@ function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { toke
           </span>
         </div>
       )}
+      {progress && <p role="status" className="mt-2 text-sm text-muted">{progress}</p>}
+      {preview && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={preview} alt="Foto yang sedang diunggah" className="mt-2 h-40 w-40 rounded border border-line bg-surface-2 object-contain" />
+      )}
+      {error && <p role="alert" className="mt-2 rounded bg-danger/15 p-2 text-sm text-danger">{error}</p>}
       <ProjectNote token={token} project={p} />
       <div className="mt-2">
         {p.check === "recheck" && (
@@ -336,8 +360,6 @@ function ProjectCard({ token, project: p, autoPublish, shown, onChange }: { toke
         </p>
         <SaveStatus {...saving("check")} />
       </div>
-      {progress && <p role="status" className="mt-2 text-sm text-muted">{progress}</p>}
-      {error && <p role="alert" className="mt-2 rounded bg-danger/15 p-2 text-sm text-danger">{error}</p>}
     </li>
   );
 }
